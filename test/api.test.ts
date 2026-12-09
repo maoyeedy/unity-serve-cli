@@ -287,4 +287,28 @@ describe('M3 JSON API and SSE endpoints', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  test('HTML pages switch theme tokens via ?theme= and ignore unknown values', async () => {
+    const app = createApp({
+      hostname: 'localhost',
+      port: 8080,
+      targetDir: root,
+      enableCORS: false,
+      enableWasmMultithreading: true,
+    })
+
+    const darkHtml = await (await app.request('/')).text()
+    expect(darkHtml).toContain('--bg-window: #383838')
+
+    const minimalHtml = await (await app.request('/?theme=minimal')).text()
+    expect(minimalHtml).toContain('--bg-window: #f6f6f6')
+
+    const lightHtml = await (
+      await app.request('/__builds/?theme=unity-light')
+    ).text()
+    expect(lightHtml).toContain('--bg-window: #c8c8c8')
+
+    const fallbackHtml = await (await app.request('/?theme=evil')).text()
+    expect(fallbackHtml).toContain('--bg-window: #383838')
+  })
 })

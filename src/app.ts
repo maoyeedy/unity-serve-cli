@@ -6,9 +6,12 @@ import { streamSSE } from 'hono/streaming'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { CLI_NAME, type ServerConfig, VERSION } from './config.ts'
 import { applyUnityHeaders } from './headers.ts'
-import { type BuildInfo, generateHomepage, scanBuilds } from './scanner.ts'
+import { scanBuilds } from './scanner.ts'
 import { isWildcardHost, lanUrls, localUrl } from './server.ts'
 import { serveStaticFile } from './static.ts'
+import { resolveTheme } from './ui/assets.generated.ts'
+import { renderBuildsPage } from './ui/render.ts'
+import type { BuildsPayload, ServerInfoPayload } from './ui/types.ts'
 import { type BuildWatcher, createBuildWatcher } from './watcher.ts'
 
 export type AppEnv = {
@@ -22,11 +25,7 @@ export interface CreateAppOptions {
   getPort?: () => number
 }
 
-export interface BuildsPayload {
-  targetDir: string
-  hasRootBuild: boolean
-  builds: BuildInfo[]
-}
+export type { BuildsPayload, ServerInfoPayload }
 
 const factory = createFactory<AppEnv>()
 
@@ -116,30 +115,9 @@ export function createApp(
     }
   }
 
-  const serveRoot = factory.createHandlers(async (c) => {
-    const builds = await scanBuilds(config.targetDir, {
-      enableWasmMultithreading: config.enableWasmMultithreading,
-      hostname: config.hostname,
-    })
-    if (!builds.some((build) => build.path === '/')) {
-      return c.html(await generateHomepage(config.targetDir, builds))
-    }
-    return serveStaticFile(c, '/', config)
-  })
-
-  const serveBuildsIndex = factory.createHandlers(async (c) => {
-    return c.html(await generateHomepage(config.targetDir))
-  })
-
-  const serveApiBuilds = factory.createHandlers(async (c) => {
-    c.header('cache-control', 'no-store')
-    return c.json(await buildListPayload())
-  })
-
-  const serveApiServer = factory.createHandlers((c) => {
-    c.header('cache-control', 'no-store')
+  function serverInfoPayload(): ServerInfoPayload {
     const port = options.getPort?.() ?? config.port
-    return c.json({
+    return {
       name: CLI_NAME,
       version: VERSION,
       hostname: config.hostname,
@@ -149,7 +127,42 @@ export function createApp(
       enableWasmMultithreading: config.enableWasmMultithreading,
       localUrl: localUrl(config.hostname, port),
       lanUrls: isWildcardHost(config.hostname) ? lanUrls(port) : [],
-    })
+    }
+  }
+
+  const serveRoot = factory.createHandlers(async (c) => {
+    const payload = await buildListPayload()
+    if (!payload.hasRootBuild) {
+      return c.html(
+        renderBuildsPage({
+          ...payload,
+          server: serverInfoPayload(),
+          theme: resolveTheme(c.req.query('theme')),
+        }),
+      )
+    }
+    return serveStaticFile(c, '/', config)
+  })
+
+  const serveBuildsIndex = factory.createHandlers(async (c) => {
+    const payload = await buildListPayload()
+    return c.html(
+      renderBuildsPage({
+        ...payload,
+        server: serverInfoPayload(),
+        theme: resolveTheme(c.req.query('theme')),
+      }),
+    )
+  })
+
+  const serveApiBuilds = factory.createHandlers(async (c) => {
+    c.header('cache-control', 'no-store')
+    return c.json(await buildListPayload())
+  })
+
+  const serveApiServer = factory.createHandlers((c) => {
+    c.header('cache-control', 'no-store')
+    return c.json(serverInfoPayload())
   })
 
   const serveApiEvents = factory.createHandlers((c) => {

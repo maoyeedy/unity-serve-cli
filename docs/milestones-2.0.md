@@ -36,23 +36,24 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 
 ## Frontend & Release Milestones
 
-### M4 -- Unity Editor Dark Shell & Tokens
+### M4 -- Unity Editor Dark Shell & Tokens (Done)
 
-- [ ] Implement the Unity Editor Dark theme token sheet (`#383838` window, `#282828` panes, `#3C3C3C` toolbar, `#242424` 1px borders, blue `#2C5D87`/`#3A79BB` strictly for focus/selected/pressed, zero shadows or gradients, 2-3px radius on controls only).
-- [ ] Apply `frontend-design` floor lifts: `24px` control height, `#81B4FF` links, `#FF8F88` error text.
+- [x] Implement the Unity Editor Dark theme token sheet (`#383838` window, `#282828` panes, `#3C3C3C` toolbar, `#242424` 1px borders, blue `#2C5D87`/`#3A79BB` strictly for focus/selected/pressed, zero shadows or gradients, 2-3px radius on controls only).
+- [x] Apply `frontend-design` floor lifts: `24px` control height, `#81B4FF` links, `#FF8F88` error text, and `#808080` HelpBox border for 3:1 boundary contrast.
+- [x] Support local theme prototyping via `?theme=unity-dark|minimal|unity-light` token sheets over a shared semantic `layout.css`.
 
-### M5 -- Two-Pane Build Browser (List + Inspector)
+### M5 -- Two-Pane Build Browser (List + Inspector) (Done)
 
-- [ ] **Toolbar:** Search filter (`Ctrl+F`), sort selector (Name / Modified / Size), Refresh button.
-- [ ] **Builds Pane:** Fixed-height selectable rows with keyboard navigation (`Up`/`Down`, `Enter` to launch), focused blue vs unfocused grey selection, compression and size columns.
-- [ ] **Inspector Pane:** Collapsible sections (`Build Info`, `Artifacts`, `Server Headers`, `Actions`), 40/60 field rows, multithreading detection (`.mem`), Launch Build & Copy URL actions, and Unity HelpBox warnings (`--no-mt` on multithreaded builds, Brotli over non-localhost HTTP, uncompressed large builds).
-- [ ] **Status Bar:** Dim one-line footer with target directory, build count, server address, and named freshness state (`Watching` / `Up to date` / `Reconnecting`).
+- [x] **Toolbar:** Search filter (`Ctrl+F`), sort selector (Name / Modified / Size), Refresh button.
+- [x] **Builds Pane:** Fixed-height selectable rows with keyboard navigation (`Up`/`Down`/`Home`/`End`, `Enter`/double-click to launch), focused blue vs unfocused grey selection, compression and size columns, and draggable vertical splitter.
+- [x] **Inspector Pane:** Collapsible sections (`Build Info`, `Artifacts`, `Server Headers`, `Actions`), 40/60 field rows, multithreading detection (`.mem`), Launch Build & Copy URL actions, and Unity HelpBox warnings (`--no-mt` on multithreaded builds, Brotli over non-localhost HTTP, uncompressed large builds).
+- [x] **Status Bar:** Dim one-line footer with target directory, build count, server address, and named freshness state (`Watching` / `Up to date` / `Reconnecting`).
 
-### M6 -- Live SSE Updates, Empty States & Quality Gates
+### M6 -- Live SSE Updates, Empty States & Quality Gates (Done)
 
-- [ ] Wire `EventSource('/__api/events')` to diff-update the list and inspector while preserving selection and keyboard focus.
-- [ ] Implement Unity empty state when no builds are found (centered 12px text, no error icon).
-- [ ] Support responsive single-pane collapse on narrow viewports and pass all `frontend-design` review and accessibility gates.
+- [x] Wire `EventSource('/__api/events')` to diff-update the list and inspector while preserving selection, section collapse state, and keyboard focus.
+- [x] Implement Unity empty state when no builds are found (centered 12px text, no error icon).
+- [x] Support responsive single-pane collapse on narrow viewports and pass all `frontend-design` review and accessibility gates.
 
 ### M7 -- Docs, Repo Settings & 2.0 Release (Final Step)
 

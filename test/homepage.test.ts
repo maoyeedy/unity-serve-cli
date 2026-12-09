@@ -13,10 +13,24 @@ import {
   type BuildWarningCode,
   collectBuildArtifacts,
   computeBuildWarnings,
-  generateHomepage,
   scanBuilds,
 } from '../src/scanner.ts'
+import { resolveTheme } from '../src/ui/assets.generated.ts'
+import { renderBuildsPage } from '../src/ui/render.ts'
+import type { ServerInfoPayload } from '../src/ui/types.ts'
 import { makeBuild } from './helpers.ts'
+
+const TEST_SERVER: ServerInfoPayload = {
+  name: 'unity-serve',
+  version: '2.0.0',
+  hostname: 'localhost',
+  port: 8080,
+  targetDir: '.',
+  enableCORS: false,
+  enableWasmMultithreading: true,
+  localUrl: 'http://localhost:8080/',
+  lanUrls: [],
+}
 
 let root: string
 let external: string
@@ -110,8 +124,14 @@ describe('scanBuilds and generateHomepage', () => {
     }
   })
 
-  test('homepage lists builds sorted by name with size, escaped', async () => {
-    const html = await generateHomepage(root)
+  test('renderBuildsPage lists builds sorted by name with size, escaped', async () => {
+    const builds = await scanBuilds(root)
+    const html = renderBuildsPage({
+      builds,
+      server: { ...TEST_SERVER, targetDir: root },
+      targetDir: root,
+      hasRootBuild: false,
+    })
     const names = [...html.matchAll(/build-name">([^<]*)</g)].map((m) => m[1])
     expect(names).toEqual([
       'a&amp;b&#39;c',
@@ -123,26 +143,50 @@ describe('scanBuilds and generateHomepage', () => {
       'plain',
     ])
     expect(html).toMatch(/href="\/a%26b&#39;c\/"/)
-    expect(html).toMatch(/Uncompressed 0\.00MB/)
+    expect(html).toMatch(/39 B/)
     expect(html).not.toMatch(/a&b'c</)
   })
 
-  test('homepage renders the builds it is given, escaping every HTML metacharacter', async () => {
-    const html = await generateHomepage(root, [
-      {
-        name: '<script>"x"</script>&\'',
-        path: '/a"b<c>/',
-        size: 1048576,
-        compressionType: '<i>Brotli</i>',
-      },
-    ])
+  test('renderBuildsPage escapes every HTML metacharacter and JSON script tag', () => {
+    const html = renderBuildsPage({
+      builds: [
+        {
+          name: '<script>"x"</script>&\'',
+          path: '/a"b<c>/',
+          size: 1048576,
+          compressionType: '<i>Brotli</i>',
+          modifiedAt: '2026-12-09T00:00:00.000Z',
+          multithreaded: false,
+          artifacts: [],
+          warnings: [],
+        },
+      ],
+      server: { ...TEST_SERVER, targetDir: root },
+      targetDir: root,
+      hasRootBuild: false,
+    })
     expect(html).toMatch(/href="\/a&quot;b&lt;c&gt;\/"/)
     expect(html).toMatch(
       /build-name">&lt;script&gt;&quot;x&quot;&lt;\/script&gt;&amp;&#39;</,
     )
-    expect(html).toMatch(/&lt;i&gt;Brotli&lt;\/i&gt; 1\.00MB/)
-    expect(html).not.toMatch(/<script>|<i>/)
+    expect(html).toMatch(/&lt;i&gt;Brotli&lt;\/i&gt;/)
+    expect(html).toMatch(/1\.00 MB/)
+    expect(html).toContain('\\u003c/script>')
+    expect(html).not.toMatch(/<i>/)
     expect(html).not.toMatch(/build-name">(brotli|plain)</)
+  })
+
+  test('renderBuildsPage renders empty state without error icon and resolves themes', () => {
+    const html = renderBuildsPage({
+      builds: [],
+      server: { ...TEST_SERVER, targetDir: root },
+      targetDir: root,
+      hasRootBuild: false,
+      theme: resolveTheme('unknown-theme'),
+    })
+    expect(html).toContain('No Unity WebGL builds found in this directory.')
+    expect(html).toContain('--bg-window: #383838')
+    expect(html).not.toContain('helpbox-icon is-error')
   })
 
   test('a Build directory that is a symlink still counts as a build', async () => {

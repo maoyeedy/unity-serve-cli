@@ -15,7 +15,8 @@
       "!.claude",
       "!.agents",
       "!node_modules",
-      "!README.md"
+      "!README.md",
+      "!src/ui/assets.generated.ts"
     ]
   },
   "formatter": {

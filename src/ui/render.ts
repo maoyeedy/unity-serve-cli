@@ -1,0 +1,239 @@
+import type { BuildInfo } from '../scanner.ts'
+import {
+  CLIENT_JS,
+  DEFAULT_THEME,
+  LAYOUT_CSS,
+  THEME_CSS,
+  type ThemeName,
+} from './assets.generated.ts'
+import {
+  encodingSummary,
+  filterAndSortBuilds,
+  formatBytes,
+  formatModifiedAt,
+  rowIdForPath,
+} from './format.ts'
+import type { InitialUiState, ServerInfoPayload } from './types.ts'
+
+export interface RenderBuildsPageOptions {
+  builds: readonly BuildInfo[]
+  server: ServerInfoPayload
+  targetDir: string
+  hasRootBuild: boolean
+  theme?: ThemeName
+}
+
+function escapeHtml(value: string): string {
+  const map: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }
+  return String(value).replace(/[&<>"']/g, (ch) => map[ch] ?? ch)
+}
+
+function escapeJsonForHtml(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c')
+}
+
+function renderRows(
+  builds: readonly BuildInfo[],
+  selectedPath: string | null,
+): string {
+  if (builds.length === 0) {
+    return [
+      '<div class="empty-state">',
+      '<p>No Unity WebGL builds found in this directory.</p>',
+      '<p>Build into a subfolder here, or serve a Unity build directory directly.</p>',
+      '</div>',
+    ].join('')
+  }
+
+  return builds
+    .map((build) => {
+      const selected = build.path === selectedPath
+      const rowClass = selected ? 'build-row is-selected' : 'build-row'
+      const escapedName = escapeHtml(build.name)
+      const escapedPath = escapeHtml(build.path)
+      return [
+        `<div id="${escapeHtml(rowIdForPath(build.path))}" class="${rowClass}" role="option" aria-selected="${selected ? 'true' : 'false'}" data-path="${escapedPath}">`,
+        `<a class="build-link" href="${escapedPath}" target="_blank" rel="noopener noreferrer" tabindex="-1" title="${escapedName} (${escapedPath})"><span class="build-name">${escapedName}</span></a>`,
+        `<span class="build-compression">${escapeHtml(build.compressionType)}</span>`,
+        `<span class="build-size">${escapeHtml(formatBytes(build.size))}</span>`,
+        '</div>',
+      ].join('')
+    })
+    .join('')
+}
+
+function renderFieldRow(
+  label: string,
+  value: string,
+  valueClass?: string,
+): string {
+  const cls = valueClass ? `field-value ${valueClass}` : 'field-value'
+  return `<div class="field-row"><span class="field-label">${escapeHtml(label)}</span><span class="${cls}">${escapeHtml(value)}</span></div>`
+}
+
+function renderSection(id: string, title: string, bodyHtml: string): string {
+  return [
+    `<details class="inspector-section" data-section="${escapeHtml(id)}" open>`,
+    `<summary><span class="foldout-arrow" aria-hidden="true"><svg viewBox="0 0 8 8" width="8" height="8"><polygon points="2,1 7,4 2,7" fill="currentColor"/></svg></span>${escapeHtml(title)}</summary>`,
+    `<div class="section-body">${bodyHtml}</div>`,
+    '</details>',
+  ].join('')
+}
+
+function renderInspector(
+  selected: BuildInfo | null,
+  server: ServerInfoPayload,
+): string {
+  if (!selected) {
+    return '<div class="empty-state"><p>Select a build to inspect its artifacts and headers.</p></div>'
+  }
+
+  const warningsHtml =
+    selected.warnings.length > 0
+      ? `<div class="helpbox-list">${selected.warnings
+          .map((w) => {
+            const glyph = w.severity === 'warning' ? '!' : 'i'
+            return `<div class="helpbox" role="note"><span class="helpbox-icon is-${escapeHtml(w.severity)}" aria-hidden="true">${glyph}</span><span>${escapeHtml(w.message)}</span></div>`
+          })
+          .join('')}</div>`
+      : ''
+
+  const infoHtml = [
+    renderFieldRow('Name', selected.name),
+    renderFieldRow('Path', selected.path, 'mono'),
+    renderFieldRow('Compression', selected.compressionType),
+    renderFieldRow('Total Size', formatBytes(selected.size), 'tabular'),
+    renderFieldRow(
+      'Modified',
+      formatModifiedAt(selected.modifiedAt),
+      'tabular',
+    ),
+    renderFieldRow(
+      'Multithreaded',
+      selected.multithreaded ? 'Yes (.mem detected)' : 'No',
+    ),
+  ].join('')
+
+  const artifactsHtml =
+    selected.artifacts.length === 0
+      ? '<p>No build artifacts found.</p>'
+      : [
+          '<table class="artifact-table">',
+          '<thead><tr><th>File</th><th>Type</th><th>Encoding</th><th class="num">Size</th></tr></thead>',
+          '<tbody>',
+          selected.artifacts
+            .map(
+              (a) =>
+                `<tr><td class="mono">${escapeHtml(a.name)}</td><td>${escapeHtml(a.kind)}</td><td>${escapeHtml(a.encoding ?? 'none')}</td><td class="num">${escapeHtml(formatBytes(a.size))}</td></tr>`,
+            )
+            .join(''),
+          '</tbody></table>',
+        ].join('')
+
+  const headersHtml = [
+    renderFieldRow(
+      'COOP / COEP / CORP',
+      server.enableWasmMultithreading
+        ? 'Enabled (same-origin / require-corp)'
+        : 'Disabled (--no-mt)',
+    ),
+    renderFieldRow('CORS', server.enableCORS ? 'Enabled (*)' : 'Disabled'),
+    renderFieldRow('Cache-Control', 'public, max-age=0, immutable', 'mono'),
+    renderFieldRow('Content-Encoding', encodingSummary(selected), 'mono'),
+  ].join('')
+
+  const actionsHtml = [
+    '<div class="action-bar">',
+    `<a class="btn control btn-primary" href="${escapeHtml(selected.path)}" target="_blank" rel="noopener noreferrer" data-action="launch">Launch Build</a>`,
+    '<button type="button" class="btn control" data-action="copy-url">Copy URL</button>',
+    '<span id="copy-feedback" class="action-feedback" aria-live="polite"></span>',
+    '</div>',
+  ].join('')
+
+  return [
+    '<div class="inspector-header">',
+    `<div class="inspector-title-group"><h2 class="inspector-title">${escapeHtml(selected.name)}</h2><p class="inspector-subtitle">${escapeHtml(selected.path)}</p></div>`,
+    '</div>',
+    warningsHtml,
+    renderSection('info', 'Build Info', infoHtml),
+    renderSection('artifacts', 'Artifacts', artifactsHtml),
+    renderSection('headers', 'Server Headers', headersHtml),
+    renderSection('actions', 'Actions', actionsHtml),
+  ].join('')
+}
+
+export function renderBuildsPage(options: RenderBuildsPageOptions): string {
+  const theme = options.theme ?? DEFAULT_THEME
+  const sortedBuilds = filterAndSortBuilds(options.builds, '', 'name')
+  const selected = sortedBuilds[0] ?? null
+  const activeId = selected ? rowIdForPath(selected.path) : null
+  const countLabel = `${sortedBuilds.length} ${sortedBuilds.length === 1 ? 'build' : 'builds'}`
+
+  const initialState: InitialUiState = {
+    targetDir: options.targetDir,
+    hasRootBuild: options.hasRootBuild,
+    builds: sortedBuilds,
+    server: options.server,
+  }
+
+  return [
+    '<!doctype html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<link rel="icon" href="data:,">',
+    '<title>Unity WebGL Builds</title>',
+    `<style>${THEME_CSS[theme]}\n${LAYOUT_CSS}</style>`,
+    '</head>',
+    '<body>',
+    '<div class="app-shell">',
+    '<header class="toolbar">',
+    '<div class="toolbar-group">',
+    '<h1 class="toolbar-title">Unity WebGL Builds</h1>',
+    '<button id="refresh-btn" type="button" class="btn control">Refresh</button>',
+    '</div>',
+    '<div class="toolbar-controls">',
+    '<select id="sort-select" class="select control" aria-label="Sort builds">',
+    '<option value="name" selected>Sort: Name</option>',
+    '<option value="modified">Sort: Modified</option>',
+    '<option value="size">Sort: Size</option>',
+    '</select>',
+    '<input id="search-input" type="search" class="input control" placeholder="Filter builds (Ctrl+F)" aria-label="Filter builds">',
+    '</div>',
+    '</header>',
+    '<main class="workspace">',
+    '<section class="builds-pane" aria-label="Builds">',
+    '<div class="pane-columns" aria-hidden="true">',
+    '<span>Name</span><span>Compression</span><span class="col-size">Size</span>',
+    '</div>',
+    `<div id="build-list" class="build-list" role="listbox" tabindex="0" aria-label="Unity WebGL builds"${activeId ? ` aria-activedescendant="${escapeHtml(activeId)}"` : ''}>`,
+    renderRows(sortedBuilds, selected?.path ?? null),
+    '</div>',
+    '</section>',
+    '<div id="pane-splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize panes" aria-valuemin="25" aria-valuemax="75" aria-valuenow="55" tabindex="0"></div>',
+    `<section id="inspector-pane" class="inspector-pane" aria-label="Build inspector">${renderInspector(selected, options.server)}</section>`,
+    '</main>',
+    '<footer class="status-bar">',
+    '<div class="status-left">',
+    `<span class="status-target" title="${escapeHtml(options.targetDir)}">${escapeHtml(options.targetDir)}</span>`,
+    `<span id="status-count" class="tabular">${escapeHtml(countLabel)}</span>`,
+    '</div>',
+    '<div class="status-right">',
+    `<span id="status-url" class="status-url">${escapeHtml(options.server.localUrl)}</span>`,
+    '<span id="freshness-indicator" class="freshness is-watching" aria-live="polite"><span class="freshness-mark" aria-hidden="true"></span><span id="freshness-text">Watching</span></span>',
+    '</div>',
+    '</footer>',
+    '</div>',
+    `<script id="unity-serve-state" type="application/json">${escapeJsonForHtml(initialState)}</script>`,
+    `<script>${CLIENT_JS}</script>`,
+    '</body>',
+    '</html>',
+  ].join('\n')
+}
