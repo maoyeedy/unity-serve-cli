@@ -28,3 +28,6 @@ Builds/*
 dist/
 repomix-output.xml
 upstreams/
+
+# Local reports and notes
+reports/
