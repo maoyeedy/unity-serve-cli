@@ -25,10 +25,6 @@ Goal: make `bun run check` pass on Linux for branch `2.0`. It passes on Windows.
 - The WSL distro is `Ubuntu-26.04`. At the time of writing it had no `bun` and
   no `node` on `PATH`. The repository is at `/mnt/e/Repos/unity-serve-cli`
   there.
-- At the time of writing, another session had uncommitted changes in this
-  working tree: `biome.json`, `package.json`, `src/app.ts`, `src/scanner.ts`,
-  `test/api.test.ts`, `test/homepage.test.ts`, `tsconfig.json`, and new files
-  under `src/ui/` and `scripts/`.
 
 ## Change
 
