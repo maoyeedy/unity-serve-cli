@@ -13,48 +13,50 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 
 ## Backend Milestones
 
-### M1 -- Toolchain & Hono v5 Skeleton
+### M1 -- Toolchain & Hono v5 Skeleton (Done)
 
-- Configure `tsconfig.json` (`"module": "esnext"`, `"moduleResolution": "bundler"`, strict TypeScript) and `biome.json`.
-- Set up `bun test` and `bun build` to output a single-file ESM CLI at `dist/cli.js` with `#!/usr/bin/env node`.
-- Replace monolithic `index.js` and `homepage.js` with modular `src/` files: `cli.ts`, `config.ts`, `headers.ts`, `static.ts`, `scanner.ts`, `watcher.ts`, `app.ts`, `server.ts`.
-- Implement dual runtime entry (`Bun.serve` when running on Bun, `@hono/node-server` when running on Node) with `EADDRINUSE` port auto-increment and clean `SIGINT`/`SIGTERM` shutdown.
-- Update `.github/workflows/npm-publish.yml` to run test, typecheck, and build gates before `npm publish`.
+- [x] Configure `tsconfig.json` (`"module": "esnext"`, `"moduleResolution": "bundler"`, strict TypeScript) and `biome.json`.
+- [x] Set up `bun test` and `bun build` to output a single-file ESM CLI at `dist/cli.js` with `#!/usr/bin/env node`.
+- [x] Replace monolithic `index.js` and `homepage.js` with modular `src/` files: `cli.ts`, `config.ts`, `headers.ts`, `static.ts`, `scanner.ts`, `watcher.ts`, `app.ts`, `server.ts`.
+- [x] Implement dual runtime entry (`Bun.serve` when running on Bun, `@hono/node-server` when running on Node) with `EADDRINUSE` port auto-increment and clean `SIGINT`/`SIGTERM` shutdown.
+- [x] Update `.github/workflows/npm-publish.yml` to run test, typecheck, and build gates before `npm publish`.
 
-### M2 -- CLI & Config UX
+### M2 -- CLI & Config UX (Done)
 
-- Add CLI flags (`-p/--port`, `-H/--host`, `--open`, `--cors`, `--no-mt`, `-v/--version`, `-h/--help`) with env var fallbacks (`PORT`, `HOST`, `ENABLE_CORS`, `ENABLE_WASM_MULTITHREADING`).
-- Print a clean startup summary showing local URL, LAN URL when bound to `0.0.0.0`, target directory, discovered build count, and active header flags.
+- [x] Add CLI flags (`-p/--port`, `-H/--host`, `--open`, `--cors`, `--no-mt`, `-v/--version`, `-h/--help`) with env var fallbacks (`PORT`, `HOST`, `ENABLE_CORS`, `ENABLE_WASM_MULTITHREADING`).
+- [x] Print a clean startup summary showing local URL, LAN URL when bound to `0.0.0.0`, target directory, discovered build count, and active header flags.
+- Note: Under Bun, `Bun.serve` reports an invalid/unassignable `--host` as `EADDRINUSE`, causing the port loop in `src/server.ts` to scan up to `65535` before failing (the Node bundle fails immediately).
 
 ### M3 -- Unity Static Engine, Build API & SSE
 
-- Port and verify all Unity WebGL static/header rules in `bun test` (drop legacy `FST_ERR_BAD_URL` error code; ignore `cache-control: no-cache` when `if-none-match` or `if-modified-since` is set so Unity Loader's manual cache revalidation gets `304`).
-- Upgrade `src/scanner.ts` to return rich metadata: `name`, `path`, `size`, `compressionType`, `modifiedAt`, artifact breakdown (`.wasm`, `.mem` multithreaded heap image, `.data`, `.framework.js`, `.loader.js`, `.symbols.json`, classified by suffix only to support Unity's "Name Files As Hashes"), multithreading detection (`.mem` presence), and build health warnings (e.g. `--no-mt` on a multithreaded build, or Brotli served over non-localhost HTTP).
-- Expose JSON endpoints `GET /__api/builds` and `GET /__api/server`, plus `GET /__api/events` (`streamSSE` backed by debounced `fs.watch`).
-- Preserve root routing behavior: if the target directory is itself a Unity build (`TemplateData` + `Build/*.wasm*` at root), `/` serves its `index.html` directly and `/__builds/` opens the browser UI; otherwise `/` opens the browser UI.
+- [ ] Port and verify all Unity WebGL static/header rules in `bun test` (drop legacy `FST_ERR_BAD_URL` error code; ignore `cache-control: no-cache` when `if-none-match` or `if-modified-since` is set so Unity Loader's manual cache revalidation gets `304`).
+- [ ] Upgrade `src/scanner.ts` to return rich metadata: `name`, `path`, `size`, `compressionType`, `modifiedAt`, artifact breakdown (`.wasm`, `.mem` multithreaded heap image, `.data`, `.framework.js`, `.loader.js`, `.symbols.json`, classified by suffix only to support Unity's "Name Files As Hashes"), multithreading detection (`.mem` presence), and build health warnings (e.g. `--no-mt` on a multithreaded build, or Brotli served over non-localhost HTTP).
+- [ ] Expose JSON endpoints `GET /__api/builds` and `GET /__api/server`, plus `GET /__api/events` (`streamSSE` backed by debounced `fs.watch`).
+- [ ] Preserve root routing behavior: if the target directory is itself a Unity build (`TemplateData` + `Build/*.wasm*` at root), `/` serves its `index.html` directly and `/__builds/` opens the browser UI; otherwise `/` opens the browser UI.
 
 ## Frontend & Release Milestones
 
 ### M4 -- Unity Editor Dark Shell & Tokens
 
-- Implement the Unity Editor Dark theme token sheet (`#383838` window, `#282828` panes, `#3C3C3C` toolbar, `#242424` 1px borders, blue `#2C5D87`/`#3A79BB` strictly for focus/selected/pressed, zero shadows or gradients, 2-3px radius on controls only).
-- Apply `frontend-design` floor lifts: `24px` control height, `#81B4FF` links, `#FF8F88` error text.
+- [ ] Implement the Unity Editor Dark theme token sheet (`#383838` window, `#282828` panes, `#3C3C3C` toolbar, `#242424` 1px borders, blue `#2C5D87`/`#3A79BB` strictly for focus/selected/pressed, zero shadows or gradients, 2-3px radius on controls only).
+- [ ] Apply `frontend-design` floor lifts: `24px` control height, `#81B4FF` links, `#FF8F88` error text.
 
 ### M5 -- Two-Pane Build Browser (List + Inspector)
 
-- **Toolbar:** Search filter (`Ctrl+F`), sort selector (Name / Modified / Size), Refresh button.
-- **Builds Pane:** Fixed-height selectable rows with keyboard navigation (`Up`/`Down`, `Enter` to launch), focused blue vs unfocused grey selection, compression and size columns.
-- **Inspector Pane:** Collapsible sections (`Build Info`, `Artifacts`, `Server Headers`, `Actions`), 40/60 field rows, multithreading detection (`.mem`), Launch Build & Copy URL actions, and Unity HelpBox warnings (`--no-mt` on multithreaded builds, Brotli over non-localhost HTTP, uncompressed large builds).
-- **Status Bar:** Dim one-line footer with target directory, build count, server address, and named freshness state (`Watching` / `Up to date` / `Reconnecting`).
+- [ ] **Toolbar:** Search filter (`Ctrl+F`), sort selector (Name / Modified / Size), Refresh button.
+- [ ] **Builds Pane:** Fixed-height selectable rows with keyboard navigation (`Up`/`Down`, `Enter` to launch), focused blue vs unfocused grey selection, compression and size columns.
+- [ ] **Inspector Pane:** Collapsible sections (`Build Info`, `Artifacts`, `Server Headers`, `Actions`), 40/60 field rows, multithreading detection (`.mem`), Launch Build & Copy URL actions, and Unity HelpBox warnings (`--no-mt` on multithreaded builds, Brotli over non-localhost HTTP, uncompressed large builds).
+- [ ] **Status Bar:** Dim one-line footer with target directory, build count, server address, and named freshness state (`Watching` / `Up to date` / `Reconnecting`).
 
 ### M6 -- Live SSE Updates, Empty States & Quality Gates
 
-- Wire `EventSource('/__api/events')` to diff-update the list and inspector while preserving selection and keyboard focus.
-- Implement Unity empty state when no builds are found (centered 12px text, no error icon).
-- Support responsive single-pane collapse on narrow viewports and pass all `frontend-design` review and accessibility gates.
+- [ ] Wire `EventSource('/__api/events')` to diff-update the list and inspector while preserving selection and keyboard focus.
+- [ ] Implement Unity empty state when no builds are found (centered 12px text, no error icon).
+- [ ] Support responsive single-pane collapse on narrow viewports and pass all `frontend-design` review and accessibility gates.
 
-### M7 -- Docs & 2.0 Release Prep
+### M7 -- Docs, Repo Settings & 2.0 Release (Final Step)
 
-- Update `README.md` and `CLAUDE.md` to reflect the completed 2.0 architecture, CLI flags, and UI.
-- Capture a fresh 2.0 screenshot to `Assets/Screenshot.png`.
-- Bump `package.json` version to `2.0.0` and verify full test, typecheck, lint, build, and `bunx hono` checks before merging `2.0` into `master`.
+- [ ] Update `README.md` and `CLAUDE.md` to reflect the completed 2.0 architecture, CLI flags, env vars, and UI.
+- [ ] Capture a fresh 2.0 screenshot to `Assets/Screenshot.png`.
+- [ ] Bump `package.json` version to `2.0.0` and pass the full verification gate (`bun run check`).
+- [ ] Merge `2.0` into `master`, review/update GitHub repository settings (description, topics, homepage), create and push tag `v2.0.0`, create the GitHub Release, and publish/verify `unity-serve@2.0.0` on npm.
