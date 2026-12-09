@@ -25,5 +25,6 @@ pnpm-debug.log*
 .DS_Store
 
 Builds/*
+dist/
 repomix-output.xml
 upstreams/

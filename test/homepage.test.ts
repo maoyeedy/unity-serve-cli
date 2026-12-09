@@ -1,0 +1,155 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { generateHomepage, scanBuilds } from '../src/scanner.ts'
+import { makeBuild } from './helpers.ts'
+
+let root: string
+let external: string
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'unity-scan-'))
+  external = await mkdtemp(join(tmpdir(), 'unity-ext-'))
+  await makeBuild(join(root, 'brotli'), 'g.wasm.br')
+  await makeBuild(join(root, 'gzip'), 'g.wasm.gz')
+  await makeBuild(join(root, 'plain'), 'g.wasm')
+  await makeBuild(join(root, 'fallback'), 'g.wasm.unityweb')
+  await makeBuild(join(root, 'has space'), 'g.wasm')
+  await makeBuild(join(root, "a&b'c"), 'g.wasm')
+  await makeBuild(join(root, 'node_modules', 'ignored'), 'g.wasm')
+  await makeBuild(join(root, 'Library', 'ignored2'), 'g.wasm')
+  await makeBuild(join(root, 'Temp', 'ignored3'), 'g.wasm')
+  await makeBuild(join(root, 'Obj', 'ignored4'), 'g.wasm')
+  await makeBuild(join(root, '.git', 'ignored5'), 'g.wasm')
+  // wasm only in a nested folder under Build
+  await makeBuild(join(root, 'deepwasm'), 'ignore.txt')
+  await mkdir(join(root, 'deepwasm', 'Build', 'sub'), { recursive: true })
+  await writeFile(join(root, 'deepwasm', 'Build', 'sub', 'n.wasm.gz'), 'x')
+  // a symlinked build must not be followed during the scan
+  await makeBuild(join(external, 'real'), 'g.wasm')
+  try {
+    await symlink(join(external, 'real'), join(root, 'linked'), 'junction')
+  } catch {
+    // Ignore when symlinks are unsupported
+  }
+  // TemplateData and Build exist but there is no wasm: not a build
+  await mkdir(join(root, 'nowasm', 'TemplateData'), { recursive: true })
+  await mkdir(join(root, 'nowasm', 'Build'), { recursive: true })
+  await writeFile(join(root, 'nowasm', 'Build', 'x.txt'), 'x')
+  // Build is a regular file: not a build
+  await mkdir(join(root, 'filebuild', 'TemplateData'), { recursive: true })
+  await writeFile(join(root, 'filebuild', 'Build'), 'x')
+  // exact size check: 10 bytes (wasm-bytes) + 24 (index.html) + 5
+  await writeFile(join(root, 'plain', 'extra.bin'), '12345')
+})
+
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true })
+  await rm(external, { recursive: true, force: true })
+})
+
+describe('scanBuilds and generateHomepage', () => {
+  test('scanBuilds finds exactly the valid builds with their compression types', async () => {
+    const builds = await scanBuilds(root)
+    const byName = Object.fromEntries(builds.map((b) => [b.name, b]))
+    expect(Object.keys(byName).sort()).toEqual([
+      "a&b'c",
+      'brotli',
+      'deepwasm',
+      'fallback',
+      'gzip',
+      'has space',
+      'plain',
+    ])
+    expect(byName.brotli?.compressionType).toBe('Brotli')
+    expect(byName.gzip?.compressionType).toBe('Gzip')
+    expect(byName.plain?.compressionType).toBe('Uncompressed')
+    expect(byName.fallback?.compressionType).toBe('Decompression fallback')
+  })
+
+  test('scanBuilds returns URL-encoded paths and recursive sizes', async () => {
+    const builds = await scanBuilds(root)
+    const byName = Object.fromEntries(builds.map((b) => [b.name, b]))
+    expect(byName.brotli?.path).toBe('/brotli/')
+    expect(byName['has space']?.path).toBe('/has%20space/')
+    expect(byName["a&b'c"]?.path).toBe("/a%26b'c/")
+    // 'wasm-bytes' (10) + '<html>BUILD-INDEX</html>' (24) + extra.bin (5)
+    expect(byName.plain?.size).toBe(39)
+  })
+
+  test('a build directory scanned directly has path /', async () => {
+    const builds = await scanBuilds(join(root, 'plain'))
+    expect(builds.map((b) => b.path)).toEqual(['/'])
+  })
+
+  test('scanBuilds follows a symlinked target directory', async () => {
+    const link = join(tmpdir(), `unity-link-${process.pid}`)
+    try {
+      await symlink(root, link, 'junction')
+    } catch {
+      return
+    }
+    try {
+      expect((await scanBuilds(link)).length).toBe(7)
+    } finally {
+      await rm(link, { recursive: true, force: true })
+    }
+  })
+
+  test('homepage lists builds sorted by name with size, escaped', async () => {
+    const html = await generateHomepage(root)
+    const names = [...html.matchAll(/build-name">([^<]*)</g)].map((m) => m[1])
+    expect(names).toEqual([
+      'a&amp;b&#39;c',
+      'brotli',
+      'deepwasm',
+      'fallback',
+      'gzip',
+      'has space',
+      'plain',
+    ])
+    expect(html).toMatch(/href="\/a%26b&#39;c\/"/)
+    expect(html).toMatch(/Uncompressed 0\.00MB/)
+    expect(html).not.toMatch(/a&b'c</)
+  })
+
+  test('homepage renders the builds it is given, escaping every HTML metacharacter', async () => {
+    const html = await generateHomepage(root, [
+      {
+        name: '<script>"x"</script>&\'',
+        path: '/a"b<c>/',
+        size: 1048576,
+        compressionType: '<i>Brotli</i>',
+      },
+    ])
+    expect(html).toMatch(/href="\/a&quot;b&lt;c&gt;\/"/)
+    expect(html).toMatch(
+      /build-name">&lt;script&gt;&quot;x&quot;&lt;\/script&gt;&amp;&#39;</,
+    )
+    expect(html).toMatch(/&lt;i&gt;Brotli&lt;\/i&gt; 1\.00MB/)
+    expect(html).not.toMatch(/<script>|<i>/)
+    expect(html).not.toMatch(/build-name">(brotli|plain)</)
+  })
+
+  test('a Build directory that is a symlink still counts as a build', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'unity-bl-'))
+    const real = await mkdtemp(join(tmpdir(), 'unity-bl-real-'))
+    try {
+      await mkdir(join(dir, 'app', 'TemplateData'), { recursive: true })
+      await writeFile(join(real, 'g.wasm.br'), 'x')
+      try {
+        await symlink(real, join(dir, 'app', 'Build'), 'junction')
+      } catch {
+        return
+      }
+      const builds = await scanBuilds(dir)
+      expect(builds.map((b) => [b.name, b.compressionType])).toEqual([
+        ['app', 'Brotli'],
+      ])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+      await rm(real, { recursive: true, force: true })
+    }
+  })
+})
