@@ -16,7 +16,7 @@ import {
   distCliEntry,
   makeBuild,
   rawGet,
-  runToExit,
+  runCli,
   type StartedServer,
   startServer,
 } from './helpers.ts'
@@ -299,8 +299,8 @@ describe('unity-serve CLI and runtime lifecycle', () => {
     try {
       s = await startServer(root, { HOST: '127.0.0.1', PORT: String(busy) })
       expect(s.port).toBe(busy + 1)
-      expect(s.output()).toMatch(
-        new RegExp(`Port ${busy} is in use, trying ${busy + 1}`),
+      expect(s.stdout()).toContain(
+        `Port ${busy} is in use, trying ${busy + 1}...`,
       )
       expect((await fetch(`${s.base}/__builds/`)).status).toBe(200)
     } finally {
@@ -321,9 +321,10 @@ describe('unity-serve CLI and runtime lifecycle', () => {
 
   test('invalid PORT values exit non-zero with a clear message', async () => {
     for (const port of ['abc', '-1', '65536', '']) {
-      const { code, output } = await runToExit(root, { PORT: port })
-      expect(code).not.toBe(0)
-      expect(output).toMatch(/Invalid PORT/)
+      const { code, stdout, stderr } = await runCli([root], { PORT: port })
+      expect(code).toBe(1)
+      expect(stdout).toBe('')
+      expect(stderr).toContain(`Invalid value for PORT: '${port}'`)
     }
   })
 

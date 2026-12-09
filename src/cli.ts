@@ -1,12 +1,30 @@
 #!/usr/bin/env node
 import { createApp } from './app.ts'
-import { resolveConfig } from './config.ts'
+import { CLI_NAME, CliError, parseCli } from './config.ts'
 import { startServer } from './server.ts'
 
+function reportError(err: unknown): void {
+  if (err instanceof CliError) {
+    process.stderr.write(`${CLI_NAME}: ${err.message}\n`)
+    if (err.hint !== undefined) process.stderr.write(`  ${err.hint}\n`)
+    process.exitCode = 1
+    return
+  }
+  console.error(err)
+  process.exit(1)
+}
+
 async function main(): Promise<void> {
-  const config = resolveConfig()
-  const app = createApp(config)
-  const running = await startServer(app, config)
+  const command = parseCli()
+  if (command.kind === 'help' || command.kind === 'version') {
+    process.stdout.write(command.text)
+    return
+  }
+
+  const app = createApp(command.config)
+  const running = await startServer(app, command.config, {
+    open: command.open,
+  })
 
   let stopping = false
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -21,7 +39,4 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error(err)
-  process.exit(1)
-})
+main().catch(reportError)
