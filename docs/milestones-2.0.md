@@ -7,7 +7,7 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 - **Package Name:** Keep `unity-serve` (no rename).
 - **Backend:** Hono v5 (`hono@5.x`, ESM-only, Node `>=22.12.0`), `@hono/node-server` on Node and native `Bun.serve({ fetch: app.fetch })` on Bun.
 - **Toolchain:** Bun (`bun test`, `bun build` single-file ESM CLI to `dist/cli.js` with `#!/usr/bin/env node`), TypeScript (`"module": "esnext"`, `"moduleResolution": "bundler"`), Biome, `@hono/cli`.
-- **Static Engine:** Custom Hono handler over `node:fs` preserving exact Unity WebGL headers (`200/206/304` `Content-Encoding`, `unityContentType`, `COOP`/`COEP`/`CORP` on HTML/JS only, `Range`/weak `ETag`/`304`/`no-cache`, path traversal guard).
+- **Static Engine:** Custom Hono handler over `node:fs` preserving exact Unity WebGL headers (`200/206/304` `Content-Encoding`, `unityContentType`, `COOP`/`COEP`/`CORP` on HTML/JS only, `Range`/weak `ETag`/`304`, ignoring `cache-control: no-cache` when `if-none-match` or `if-modified-since` is present per Unity 7000.0, path traversal guard).
 - **Live Updates:** `GET /__api/events` via Hono `streamSSE` (`hono/streaming`) backed by debounced `fs.watch`.
 - **Frontend:** Vanilla TypeScript + CSS bundled inline into the CLI (100% offline, zero external CDNs), strictly following the `frontend-design` Unity Editor Dark preset (`references/unity.md` Dark theme only; no light theme toggle).
 
@@ -28,8 +28,8 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 
 ### M3 -- Unity Static Engine, Build API & SSE
 
-- Port and verify all Unity WebGL static/header rules in `bun test` (drop legacy `FST_ERR_BAD_URL` error code).
-- Upgrade `src/scanner.ts` to return rich metadata: `name`, `path`, `size`, `compressionType`, `modifiedAt`, artifact breakdown (`.wasm`, `.data`, `.framework.js`, `.loader.js`), and build health warnings.
+- Port and verify all Unity WebGL static/header rules in `bun test` (drop legacy `FST_ERR_BAD_URL` error code; ignore `cache-control: no-cache` when `if-none-match` or `if-modified-since` is set so Unity Loader's manual cache revalidation gets `304`).
+- Upgrade `src/scanner.ts` to return rich metadata: `name`, `path`, `size`, `compressionType`, `modifiedAt`, artifact breakdown (`.wasm`, `.mem` multithreaded heap image, `.data`, `.framework.js`, `.loader.js`, `.symbols.json`, classified by suffix only to support Unity's "Name Files As Hashes"), multithreading detection (`.mem` presence), and build health warnings (e.g. `--no-mt` on a multithreaded build, or Brotli served over non-localhost HTTP).
 - Expose JSON endpoints `GET /__api/builds` and `GET /__api/server`, plus `GET /__api/events` (`streamSSE` backed by debounced `fs.watch`).
 - Preserve root routing behavior: if the target directory is itself a Unity build (`TemplateData` + `Build/*.wasm*` at root), `/` serves its `index.html` directly and `/__builds/` opens the browser UI; otherwise `/` opens the browser UI.
 
@@ -44,7 +44,7 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 
 - **Toolbar:** Search filter (`Ctrl+F`), sort selector (Name / Modified / Size), Refresh button.
 - **Builds Pane:** Fixed-height selectable rows with keyboard navigation (`Up`/`Down`, `Enter` to launch), focused blue vs unfocused grey selection, compression and size columns.
-- **Inspector Pane:** Collapsible sections (`Build Info`, `Artifacts`, `Server Headers`, `Actions`), 40/60 field rows, Launch Build & Copy URL actions, and Unity HelpBox warnings for build issues.
+- **Inspector Pane:** Collapsible sections (`Build Info`, `Artifacts`, `Server Headers`, `Actions`), 40/60 field rows, multithreading detection (`.mem`), Launch Build & Copy URL actions, and Unity HelpBox warnings (`--no-mt` on multithreaded builds, Brotli over non-localhost HTTP, uncompressed large builds).
 - **Status Bar:** Dim one-line footer with target directory, build count, server address, and named freshness state (`Watching` / `Up to date` / `Reconnecting`).
 
 ### M6 -- Live SSE Updates, Empty States & Quality Gates
