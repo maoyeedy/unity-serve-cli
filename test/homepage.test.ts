@@ -1,8 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { generateHomepage, scanBuilds } from '../src/scanner.ts'
+import {
+  type BuildWarningCode,
+  collectBuildArtifacts,
+  computeBuildWarnings,
+  generateHomepage,
+  scanBuilds,
+} from '../src/scanner.ts'
 import { makeBuild } from './helpers.ts'
 
 let root: string
@@ -150,6 +163,102 @@ describe('scanBuilds and generateHomepage', () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
       await rm(real, { recursive: true, force: true })
+    }
+  })
+
+  test('collectBuildArtifacts classifies hashed Unity artifacts by suffix only', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'unity-art-'))
+    try {
+      const cases = [
+        ['f9a8b7.wasm.br', 'wasm', 'br'],
+        ['e1d2c3.mem.gz', 'mem', 'gzip'],
+        ['a1b2.framework.js.br', 'framework', 'br'],
+        ['c3d4.loader.js', 'loader', null],
+        ['e5f6.symbols.json.br', 'symbols', 'br'],
+        ['1234.data.unityweb', 'data', null],
+        ['notes.txt', 'other', null],
+      ] as const
+
+      for (const [name] of cases) {
+        await writeFile(join(dir, name), name)
+      }
+
+      const artifacts = await collectBuildArtifacts(dir)
+      const byName = Object.fromEntries(artifacts.map((a) => [a.name, a]))
+      for (const [name, kind, encoding] of cases) {
+        expect(byName[name]).toEqual({
+          name,
+          kind,
+          size: name.length,
+          encoding,
+        })
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('scanBuilds detects multithreading from .mem and records newest modifiedAt ISO timestamp', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'unity-mt-'))
+    try {
+      await makeBuild(join(dir, 'mt'), 'abc123.wasm.br')
+      await writeFile(join(dir, 'mt', 'Build', 'abc123.mem.br'), 'mem')
+      await makeBuild(join(dir, 'st'), 'def456.wasm')
+
+      const future = new Date('2030-05-01T12:34:56.000Z')
+      await utimes(join(dir, 'mt', 'Build', 'abc123.mem.br'), future, future)
+
+      const builds = await scanBuilds(dir)
+      const byName = Object.fromEntries(builds.map((b) => [b.name, b]))
+      expect(byName.mt?.multithreaded).toBe(true)
+      expect(byName.st?.multithreaded).toBe(false)
+      expect(byName.mt?.modifiedAt).toBe(future.toISOString())
+      expect(Number.isNaN(Date.parse(byName.st?.modifiedAt ?? ''))).toBe(false)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('computeBuildWarnings reports mt-disabled, brotli-non-localhost, and uncompressed-large', () => {
+    const cases: ReadonlyArray<{
+      name: string
+      build: { compressionType: string; multithreaded: boolean; size: number }
+      context: { enableWasmMultithreading: boolean; hostname: string }
+      expectedCodes: BuildWarningCode[]
+    }> = [
+      {
+        name: 'clean multithreaded Brotli on localhost',
+        build: { compressionType: 'Brotli', multithreaded: true, size: 1024 },
+        context: { enableWasmMultithreading: true, hostname: 'localhost' },
+        expectedCodes: [],
+      },
+      {
+        name: 'multithreaded build with --no-mt',
+        build: { compressionType: 'Gzip', multithreaded: true, size: 1024 },
+        context: { enableWasmMultithreading: false, hostname: '127.0.0.1' },
+        expectedCodes: ['mt-disabled'],
+      },
+      {
+        name: 'Brotli on 0.0.0.0',
+        build: { compressionType: 'Brotli', multithreaded: false, size: 1024 },
+        context: { enableWasmMultithreading: true, hostname: '0.0.0.0' },
+        expectedCodes: ['brotli-non-localhost'],
+      },
+      {
+        name: 'Uncompressed build >= 20 MB',
+        build: {
+          compressionType: 'Uncompressed',
+          multithreaded: false,
+          size: 20 * 1024 * 1024,
+        },
+        context: { enableWasmMultithreading: true, hostname: '[::1]' },
+        expectedCodes: ['uncompressed-large'],
+      },
+    ]
+
+    for (const tc of cases) {
+      const warnings = computeBuildWarnings(tc.build, tc.context)
+      expect(warnings.map((w) => w.code)).toEqual(tc.expectedCodes)
     }
   })
 })

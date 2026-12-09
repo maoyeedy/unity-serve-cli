@@ -2,16 +2,30 @@ import { resolve } from 'node:path'
 import { cors } from 'hono/cors'
 import { createFactory } from 'hono/factory'
 import { HTTPException } from 'hono/http-exception'
+import { streamSSE } from 'hono/streaming'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
-import type { ServerConfig } from './config.ts'
+import { CLI_NAME, type ServerConfig, VERSION } from './config.ts'
 import { applyUnityHeaders } from './headers.ts'
-import { generateHomepage, scanBuilds } from './scanner.ts'
+import { type BuildInfo, generateHomepage, scanBuilds } from './scanner.ts'
+import { isWildcardHost, lanUrls, localUrl } from './server.ts'
 import { serveStaticFile } from './static.ts'
+import { type BuildWatcher, createBuildWatcher } from './watcher.ts'
 
 export type AppEnv = {
   Variables: {
     decodedPathname: string
   }
+}
+
+export interface CreateAppOptions {
+  watcher?: BuildWatcher
+  getPort?: () => number
+}
+
+export interface BuildsPayload {
+  targetDir: string
+  hasRootBuild: boolean
+  builds: BuildInfo[]
 }
 
 const factory = createFactory<AppEnv>()
@@ -50,7 +64,10 @@ function unityHeadersMiddleware(enableWasmMultithreading: boolean) {
   })
 }
 
-export function createApp(config: ServerConfig) {
+export function createApp(
+  config: ServerConfig,
+  options: CreateAppOptions = {},
+) {
   const app = factory.createApp()
 
   if (config.enableCORS) {
@@ -60,8 +77,50 @@ export function createApp(config: ServerConfig) {
   app.use('*', unityHeadersMiddleware(config.enableWasmMultithreading))
   app.use('*', decodePathnameMiddleware)
 
+  let lazyWatcher: BuildWatcher | null = null
+  let activeSseSubscribers = 0
+
+  function acquireWatcher(): { watcher: BuildWatcher; release: () => void } {
+    if (options.watcher) {
+      return { watcher: options.watcher, release: () => {} }
+    }
+    if (!lazyWatcher) {
+      lazyWatcher = createBuildWatcher(config.targetDir)
+    }
+    activeSseSubscribers += 1
+    let released = false
+    return {
+      watcher: lazyWatcher,
+      release: () => {
+        if (released) return
+        released = true
+        activeSseSubscribers -= 1
+        if (activeSseSubscribers <= 0 && lazyWatcher) {
+          lazyWatcher.close()
+          lazyWatcher = null
+        }
+      },
+    }
+  }
+
+  async function buildListPayload(): Promise<BuildsPayload> {
+    const builds = await scanBuilds(config.targetDir, {
+      enableWasmMultithreading: config.enableWasmMultithreading,
+      hostname: config.hostname,
+    })
+    builds.sort((a, b) => a.name.localeCompare(b.name))
+    return {
+      targetDir: config.targetDir,
+      hasRootBuild: builds.some((build) => build.path === '/'),
+      builds,
+    }
+  }
+
   const serveRoot = factory.createHandlers(async (c) => {
-    const builds = await scanBuilds(config.targetDir)
+    const builds = await scanBuilds(config.targetDir, {
+      enableWasmMultithreading: config.enableWasmMultithreading,
+      hostname: config.hostname,
+    })
     if (!builds.some((build) => build.path === '/')) {
       return c.html(await generateHomepage(config.targetDir, builds))
     }
@@ -72,6 +131,92 @@ export function createApp(config: ServerConfig) {
     return c.html(await generateHomepage(config.targetDir))
   })
 
+  const serveApiBuilds = factory.createHandlers(async (c) => {
+    c.header('cache-control', 'no-store')
+    return c.json(await buildListPayload())
+  })
+
+  const serveApiServer = factory.createHandlers((c) => {
+    c.header('cache-control', 'no-store')
+    const port = options.getPort?.() ?? config.port
+    return c.json({
+      name: CLI_NAME,
+      version: VERSION,
+      hostname: config.hostname,
+      port,
+      targetDir: config.targetDir,
+      enableCORS: config.enableCORS,
+      enableWasmMultithreading: config.enableWasmMultithreading,
+      localUrl: localUrl(config.hostname, port),
+      lanUrls: isWildcardHost(config.hostname) ? lanUrls(port) : [],
+    })
+  })
+
+  const serveApiEvents = factory.createHandlers((c) => {
+    return streamSSE(c, async (stream) => {
+      let aborted = false
+      let eventId = 0
+      let resolveClosed: (() => void) | undefined
+      const closed = new Promise<void>((resolvePromise) => {
+        resolveClosed = resolvePromise
+      })
+
+      stream.onAbort(() => {
+        aborted = true
+        resolveClosed?.()
+      })
+
+      const sendBuilds = async () => {
+        if (aborted) return
+        const payload = await buildListPayload()
+        if (aborted) return
+        await stream.writeSSE({
+          event: 'builds',
+          data: JSON.stringify(payload),
+          id: String(eventId++),
+        })
+      }
+
+      const { watcher, release } = acquireWatcher()
+      let flushing = false
+      let pending = false
+
+      const flushUpdates = async () => {
+        if (flushing) {
+          pending = true
+          return
+        }
+        flushing = true
+        try {
+          do {
+            pending = false
+            if (aborted) break
+            await sendBuilds()
+          } while (pending && !aborted)
+        } catch {
+          // Client closed stream while writing
+        } finally {
+          flushing = false
+        }
+      }
+
+      const unsubscribe = watcher.subscribe(() => {
+        void flushUpdates()
+      })
+
+      try {
+        await sendBuilds()
+        if (!aborted) {
+          await closed
+        }
+      } finally {
+        aborted = true
+        unsubscribe()
+        release()
+      }
+    })
+  })
+
   const serveStatic = factory.createHandlers((c) => {
     return serveStaticFile(c, c.var.decodedPathname, config)
   })
@@ -79,6 +224,9 @@ export function createApp(config: ServerConfig) {
   const routes = app
     .get('/', ...serveRoot)
     .get('/__builds/', ...serveBuildsIndex)
+    .get('/__api/builds', ...serveApiBuilds)
+    .get('/__api/server', ...serveApiServer)
+    .get('/__api/events', ...serveApiEvents)
     .get('*', ...serveStatic)
 
   app.notFound((c) => {

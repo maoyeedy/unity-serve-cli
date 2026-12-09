@@ -151,7 +151,7 @@ const SUMMARY_GAP = '  '
 
 const WILDCARD_HOSTS: ReadonlySet<string> = new Set(['0.0.0.0', '::', '[::]'])
 
-function isWildcardHost(hostname: string): boolean {
+export function isWildcardHost(hostname: string): boolean {
   return WILDCARD_HOSTS.has(hostname)
 }
 
@@ -170,9 +170,9 @@ function currentInterfaces(): NetworkInterfaceInfo[] {
 }
 
 /** One URL per address that other devices on the network can reach. */
-function lanUrls(
+export function lanUrls(
   port: number,
-  interfaces: readonly NetworkInterfaceInfo[],
+  interfaces: readonly NetworkInterfaceInfo[] = currentInterfaces(),
 ): string[] {
   const addresses = new Set(
     interfaces

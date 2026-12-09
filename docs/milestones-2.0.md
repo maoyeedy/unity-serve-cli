@@ -27,12 +27,12 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 - [x] Print a clean startup summary showing local URL, LAN URL when bound to `0.0.0.0`, target directory, discovered build count, and active header flags.
 - Note: Under Bun, `Bun.serve` reports an invalid/unassignable `--host` as `EADDRINUSE`, causing the port loop in `src/server.ts` to scan up to `65535` before failing (the Node bundle fails immediately).
 
-### M3 -- Unity Static Engine, Build API & SSE
+### M3 -- Unity Static Engine, Build API & SSE (Done)
 
-- [ ] Port and verify all Unity WebGL static/header rules in `bun test` (drop legacy `FST_ERR_BAD_URL` error code; ignore `cache-control: no-cache` when `if-none-match` or `if-modified-since` is set so Unity Loader's manual cache revalidation gets `304`).
-- [ ] Upgrade `src/scanner.ts` to return rich metadata: `name`, `path`, `size`, `compressionType`, `modifiedAt`, artifact breakdown (`.wasm`, `.mem` multithreaded heap image, `.data`, `.framework.js`, `.loader.js`, `.symbols.json`, classified by suffix only to support Unity's "Name Files As Hashes"), multithreading detection (`.mem` presence), and build health warnings (e.g. `--no-mt` on a multithreaded build, or Brotli served over non-localhost HTTP).
-- [ ] Expose JSON endpoints `GET /__api/builds` and `GET /__api/server`, plus `GET /__api/events` (`streamSSE` backed by debounced `fs.watch`).
-- [ ] Preserve root routing behavior: if the target directory is itself a Unity build (`TemplateData` + `Build/*.wasm*` at root), `/` serves its `index.html` directly and `/__builds/` opens the browser UI; otherwise `/` opens the browser UI.
+- [x] Port and verify all Unity WebGL static/header rules in `bun test` (drop legacy `FST_ERR_BAD_URL` error code; ignore `cache-control: no-cache` when `if-none-match` or `if-modified-since` is set so Unity Loader's manual cache revalidation gets `304`).
+- [x] Upgrade `src/scanner.ts` to return rich metadata: `name`, `path`, `size`, `compressionType`, `modifiedAt`, artifact breakdown (`.wasm`, `.mem` multithreaded heap image, `.data`, `.framework.js`, `.loader.js`, `.symbols.json`, classified by suffix only to support Unity's "Name Files As Hashes"), multithreading detection (`.mem` presence), and build health warnings (e.g. `--no-mt` on a multithreaded build, or Brotli served over non-localhost HTTP).
+- [x] Expose JSON endpoints `GET /__api/builds` and `GET /__api/server`, plus `GET /__api/events` (`streamSSE` backed by debounced `fs.watch`).
+- [x] Preserve root routing behavior: if the target directory is itself a Unity build (`TemplateData` + `Build/*.wasm*` at root), `/` serves its `index.html` directly and `/__builds/` opens the browser UI; otherwise `/` opens the browser UI.
 
 ## Frontend & Release Milestones
 

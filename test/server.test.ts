@@ -62,6 +62,9 @@ beforeAll(async () => {
     'a.data',
     'a.data.br',
     'a.data.gz',
+    'a.mem',
+    'a.mem.br',
+    'a.mem.gz',
     'a.bundle',
     'a.unityweb',
     'a.symbols.json.gz',
@@ -97,6 +100,9 @@ describe('unity-serve HTTP app (in-process)', () => {
       ['a.data', 'application/octet-stream', null],
       ['a.data.br', 'application/octet-stream', 'br'],
       ['a.data.gz', 'application/octet-stream', 'gzip'],
+      ['a.mem', 'application/octet-stream', null],
+      ['a.mem.br', 'application/octet-stream', 'br'],
+      ['a.mem.gz', 'application/octet-stream', 'gzip'],
       ['a.bundle', 'application/octet-stream', null],
       ['a.unityweb', 'application/octet-stream', null],
       ['a.symbols.json.gz', 'application/octet-stream', 'gzip'],
@@ -160,6 +166,19 @@ describe('unity-serve HTTP app (in-process)', () => {
     })
     expect(revalidated.status).toBe(304)
     expect(revalidated.headers.get('content-encoding')).toBe('br')
+
+    const lastModified = first.headers.get('last-modified') ?? ''
+    const revalidatedByDate = await app.request(path, {
+      headers: {
+        'Cache-Control': 'no-cache',
+        'If-Modified-Since': lastModified,
+      },
+    })
+    expect(revalidatedByDate.status).toBe(304)
+    expect(revalidatedByDate.headers.get('content-encoding')).toBe('br')
+    expect(revalidatedByDate.headers.get('content-type')).toMatch(
+      /^application\/wasm/,
+    )
   })
 
   test('unsatisfiable Range returns 416 with Content-Range', async () => {
@@ -222,6 +241,8 @@ describe('unity-serve HTTP app (in-process)', () => {
     for (const path of [
       '/b1/Build/a.wasm.br',
       '/b1/Build/a.data',
+      '/b1/Build/a.mem',
+      '/b1/Build/a.mem.br',
       '/b1/Build/missing.wasm',
     ]) {
       const res = await app.request(path)

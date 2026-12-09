@@ -54,7 +54,7 @@ export function unityContentType(lowerPath: string): string | null {
   if (/\.js(\.(gz|br))?$/.test(lowerPath)) return 'application/javascript'
   if (/\.(json|symbols\.json)$/.test(lowerPath)) return 'application/json'
   if (
-    /\.(data|bundle)(\.(gz|br))?$/.test(lowerPath) ||
+    /\.(data|bundle|mem)(\.(gz|br))?$/.test(lowerPath) ||
     lowerPath.endsWith('.unityweb')
   ) {
     return 'application/octet-stream'

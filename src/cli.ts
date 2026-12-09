@@ -2,6 +2,7 @@
 import { createApp } from './app.ts'
 import { CLI_NAME, CliError, parseCli } from './config.ts'
 import { startServer } from './server.ts'
+import { createBuildWatcher } from './watcher.ts'
 
 function reportError(err: unknown): void {
   if (err instanceof CliError) {
@@ -21,16 +22,30 @@ async function main(): Promise<void> {
     return
   }
 
-  const app = createApp(command.config)
-  const running = await startServer(app, command.config, {
-    open: command.open,
+  let boundPort = command.config.port
+  const watcher = createBuildWatcher(command.config.targetDir)
+  const app = createApp(command.config, {
+    watcher,
+    getPort: () => boundPort,
   })
+
+  let running: Awaited<ReturnType<typeof startServer>>
+  try {
+    running = await startServer(app, command.config, {
+      open: command.open,
+    })
+  } catch (err) {
+    watcher.close()
+    throw err
+  }
+  boundPort = running.port
 
   let stopping = false
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
       if (stopping) return
       stopping = true
+      watcher.close()
       void running.close().then(() => {
         console.log('Server stopped.')
         process.exit(0)
