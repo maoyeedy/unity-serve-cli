@@ -4,6 +4,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { brotliCompressSync, gzipSync } from 'node:zlib'
+import { createApp } from '../src/app.ts'
 import {
   distCliEntry,
   makeBuild,
@@ -16,6 +18,10 @@ import {
 let outer: string
 let root: string
 let srv: StartedServer
+
+const plainPayload = Buffer.from('x')
+const brPayload = brotliCompressSync(plainPayload)
+const gzPayload = gzipSync(plainPayload)
 
 beforeAll(async () => {
   outer = await mkdtemp(join(tmpdir(), 'unity-serve-'))
@@ -38,7 +44,13 @@ beforeAll(async () => {
     'A.WASM.BR',
     'a.txt',
   ]) {
-    await writeFile(join(root, 'b1', 'Build', name), 'x')
+    const lower = name.toLowerCase()
+    const payload = lower.endsWith('.br')
+      ? brPayload
+      : lower.endsWith('.gz')
+        ? gzPayload
+        : plainPayload
+    await writeFile(join(root, 'b1', 'Build', name), payload)
   }
   srv = await startServer(root)
 })
@@ -75,6 +87,7 @@ describe('unity-serve HTTP server', () => {
         new RegExp(`^${type.replace('/', '\\/')}`),
       )
       expect(res.headers.get('content-encoding')).toBe(encoding)
+      expect(await res.text()).toBe('x')
     }
   })
 
@@ -116,6 +129,41 @@ describe('unity-serve HTTP server', () => {
     })
     expect(revalidated.status).toBe(304)
     expect(revalidated.headers['content-encoding']).toBe('br')
+  })
+
+  test('unsatisfiable Range returns 416 with Content-Range via app.request()', async () => {
+    const app = createApp({
+      hostname: 'localhost',
+      port: 8080,
+      targetDir: root,
+      enableCORS: false,
+      enableWasmMultithreading: true,
+    })
+    const res = await app.request('/b1/Build/a.wasm', {
+      headers: { Range: 'bytes=9999-' },
+    })
+    expect(res.status).toBe(416)
+    expect(res.headers.get('content-range')).toBe('bytes */1')
+    expect(res.headers.get('content-type')).toMatch(/^application\/json/)
+    expect(res.headers.get('content-encoding')).toBeNull()
+  })
+
+  test('HEAD returns empty body with Unity headers on / and compressed assets', async () => {
+    const home = await fetch(`${srv.base}/`, { method: 'HEAD' })
+    expect(home.status).toBe(200)
+    expect(home.headers.get('content-type')).toMatch(/^text\/html/)
+    expect(home.headers.get('cross-origin-embedder-policy')).toBe(
+      'require-corp',
+    )
+    expect(await home.text()).toBe('')
+
+    const wasm = await fetch(`${srv.base}/b1/Build/a.wasm.br`, {
+      method: 'HEAD',
+    })
+    expect(wasm.status).toBe(200)
+    expect(wasm.headers.get('content-type')).toMatch(/^application\/wasm/)
+    expect(wasm.headers.get('content-encoding')).toBe('br')
+    expect(await wasm.text()).toBe('')
   })
 
   test('path traversal returns 403 and malformed percent-encoding returns 400', async () => {
@@ -161,13 +209,22 @@ describe('unity-serve HTTP server', () => {
     expect(res.headers.get('access-control-allow-origin')).toBeNull()
   })
 
-  test('ENABLE_CORS=true adds Access-Control-Allow-Origin', async () => {
+  test('ENABLE_CORS=true adds Access-Control-Allow-Origin and handles OPTIONS preflight', async () => {
     const s = await startServer(root, { ENABLE_CORS: 'true' })
     try {
       for (const path of ['/b1/Build/a.wasm', '/', '/b1/Build/missing.wasm']) {
         const res = await fetch(s.base + path)
         expect(res.headers.get('access-control-allow-origin')).toBe('*')
       }
+      const preflight = await fetch(`${s.base}/b1/Build/a.wasm`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://example.com',
+          'Access-Control-Request-Method': 'GET',
+        },
+      })
+      expect(preflight.status).toBe(204)
+      expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
     } finally {
       s.stop()
     }
@@ -243,6 +300,16 @@ describe('unity-serve HTTP server', () => {
     }
   })
 
+  test('PORT=0 binds an ephemeral port on Bun', async () => {
+    const s = await startServer(root, { PORT: '0' })
+    try {
+      expect(s.port).toBeGreaterThan(0)
+      expect((await fetch(`${s.base}/__builds/`)).status).toBe(200)
+    } finally {
+      s.stop()
+    }
+  })
+
   test('invalid PORT values exit non-zero with a clear message', async () => {
     for (const port of ['abc', '-1', '65536', '']) {
       const { code, output } = await runToExit(root, { PORT: port })
@@ -251,20 +318,22 @@ describe('unity-serve HTTP server', () => {
     }
   })
 
-  test('built Node CLI (dist/cli.js) boots via @hono/node-server when present', async () => {
+  test('built Node CLI (dist/cli.js) boots via @hono/node-server and supports PORT=0', async () => {
     if (!existsSync(distCliEntry)) return
     const s = await startServer(
       root,
-      {},
+      { PORT: '0' },
       { command: 'node', entry: distCliEntry },
     )
     try {
+      expect(s.port).toBeGreaterThan(0)
       const home = await fetch(`${s.base}/__builds/`)
       expect(home.status).toBe(200)
       const wasm = await fetch(`${s.base}/b1/Build/a.wasm.br`)
       expect(wasm.status).toBe(200)
       expect(wasm.headers.get('content-encoding')).toBe('br')
       expect(wasm.headers.get('content-type')).toMatch(/^application\/wasm/)
+      expect(await wasm.text()).toBe('x')
       const ranged = await rawGet(s.port, '/b1/Build/a.wasm.br', {
         Range: 'bytes=0-0',
       })

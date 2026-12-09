@@ -18,10 +18,7 @@ jobs:
           registry-url: https://registry.npmjs.org/
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bun test
-      - run: bunx tsc --noEmit
-      - run: bunx biome check .
-      - run: bun run build
+      - run: bun run check
       - run: npm publish
         env:
           NODE_AUTH_TOKEN: ${{secrets.npm_token}}

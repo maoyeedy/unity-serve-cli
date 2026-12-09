@@ -16,13 +16,16 @@
     "README.md"
   ],
   "scripts": {
-    "build": "bun build src/cli.ts --outfile dist/cli.js --target node --format esm",
+    "build": "bun build src/cli.ts --outfile dist/cli.js --target node --format esm --minify",
+    "check": "bun run build && bun run typecheck && bun run lint && bun test && bun run routes",
     "dev": "bun --watch src/cli.ts",
+    "lint": "bunx biome check .",
+    "lint:fix": "bunx biome check --write .",
+    "prepublishOnly": "bun run check",
+    "routes": "bunx hono routes src/app.ts",
     "start": "node dist/cli.js",
     "test": "bun test",
-    "typecheck": "bunx tsc --noEmit",
-    "lint": "bunx biome check .",
-    "lint:fix": "bunx biome check --write ."
+    "typecheck": "bunx tsc --noEmit"
   },
   "keywords": [
     "unity",
@@ -36,12 +39,10 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@hono/cli": "^1.0.0",
+    "@hono/node-server": "^2.1.11",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.11",
+    "hono": "^5.0.0",
     "typescript": "^7.0.2"
-  },
-  "dependencies": {
-    "@hono/node-server": "^2.1.11",
-    "hono": "^5.0.0"
   }
 }

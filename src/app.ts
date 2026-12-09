@@ -1,105 +1,125 @@
 import { resolve } from 'node:path'
-import { type Context, Hono } from 'hono'
+import { cors } from 'hono/cors'
+import { createFactory } from 'hono/factory'
+import { HTTPException } from 'hono/http-exception'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { ServerConfig } from './config.ts'
-import { applyUnityHeaders, jsonErrorResponse } from './headers.ts'
+import { applyUnityHeaders } from './headers.ts'
 import { generateHomepage, scanBuilds } from './scanner.ts'
 import { serveStaticFile } from './static.ts'
 
-function decodeRawPathname(rawUrl: string): string | null {
-  const url = new URL(rawUrl)
+export type AppEnv = {
+  Variables: {
+    decodedPathname: string
+  }
+}
+
+const factory = createFactory<AppEnv>()
+
+const HTTP_ERROR_TITLES: Readonly<Record<number, string>> = {
+  400: 'Bad Request',
+  403: 'Forbidden',
+  404: 'Not Found',
+  416: 'Range Not Satisfiable',
+}
+
+const decodePathnameMiddleware = factory.createMiddleware(async (c, next) => {
+  const url = new URL(c.req.url)
+  let pathname: string
   try {
-    return decodeURIComponent(url.pathname)
+    pathname = decodeURIComponent(url.pathname)
   } catch {
-    return null
+    throw new HTTPException(400, {
+      message: `'${c.req.url}' is not a valid url component`,
+    })
   }
-}
+  c.set('decodedPathname', pathname)
+  await next()
+})
 
-function htmlResponse(
-  html: string,
-  pathname: string,
-  config: ServerConfig,
-  method: string,
-): Response {
-  const headers = new Headers({
-    'content-type': 'text/html; charset=utf-8',
-    'content-length': String(Buffer.byteLength(html)),
+function unityHeadersMiddleware(enableWasmMultithreading: boolean) {
+  return factory.createMiddleware(async (c, next) => {
+    await next()
+    const pathname = c.get('decodedPathname') ?? '/'
+    applyUnityHeaders(
+      c.res.headers,
+      c.res.status,
+      pathname,
+      enableWasmMultithreading,
+    )
   })
-  applyUnityHeaders(headers, 200, pathname, config)
-  return new Response(method === 'HEAD' ? null : html, { status: 200, headers })
 }
 
-export function createApp(config: ServerConfig): Hono {
-  const app = new Hono()
+export function createApp(config: ServerConfig) {
+  const app = factory.createApp()
 
-  const handleStaticOrBadUrl = (c: Context) => {
-    const pathname = decodeRawPathname(c.req.url)
-    if (pathname === null) {
-      return jsonErrorResponse(
-        400,
-        '/',
-        {
-          statusCode: 400,
-          error: 'Bad Request',
-          message: `'${c.req.url}' is not a valid url component`,
-        },
-        config,
-        {},
-        c.req.method,
-      )
-    }
-    return serveStaticFile(c, pathname, config)
+  if (config.enableCORS) {
+    app.use('*', cors({ origin: '*' }))
   }
 
-  app.on(['GET', 'HEAD'], '/', async (c) => {
+  app.use('*', unityHeadersMiddleware(config.enableWasmMultithreading))
+  app.use('*', decodePathnameMiddleware)
+
+  const serveRoot = factory.createHandlers(async (c) => {
     const builds = await scanBuilds(config.targetDir)
     if (!builds.some((build) => build.path === '/')) {
-      const html = await generateHomepage(config.targetDir, builds)
-      return htmlResponse(html, '/', config, c.req.method)
+      return c.html(await generateHomepage(config.targetDir, builds))
     }
     return serveStaticFile(c, '/', config)
   })
 
-  app.on(['GET', 'HEAD'], '/__builds/', async (c) => {
-    const html = await generateHomepage(config.targetDir)
-    return htmlResponse(html, '/__builds/', config, c.req.method)
+  const serveBuildsIndex = factory.createHandlers(async (c) => {
+    return c.html(await generateHomepage(config.targetDir))
   })
 
-  app.on(['GET', 'HEAD'], '*', handleStaticOrBadUrl)
+  const serveStatic = factory.createHandlers((c) => {
+    return serveStaticFile(c, c.var.decodedPathname, config)
+  })
+
+  const routes = app
+    .get('/', ...serveRoot)
+    .get('/__builds/', ...serveBuildsIndex)
+    .get('*', ...serveStatic)
 
   app.notFound((c) => {
-    const pathname = decodeRawPathname(c.req.url) ?? c.req.path
-    return jsonErrorResponse(
-      404,
-      pathname,
+    const pathname = c.get('decodedPathname') ?? c.req.path
+    return c.json(
       {
         message: `Route ${c.req.method}:${pathname} not found`,
         error: 'Not Found',
         statusCode: 404,
       },
-      config,
-      {},
-      c.req.method,
+      404,
     )
   })
 
   app.onError((err, c) => {
+    if (err instanceof HTTPException) {
+      const error = HTTP_ERROR_TITLES[err.status] ?? 'Error'
+      return c.json(
+        {
+          statusCode: err.status,
+          error,
+          message: err.message,
+        },
+        err.status as ContentfulStatusCode,
+      )
+    }
     console.error(err)
-    return jsonErrorResponse(
-      500,
-      '/',
+    return c.json(
       {
         statusCode: 500,
         error: 'Internal Server Error',
         message: 'Internal Server Error',
       },
-      config,
-      {},
-      c.req.method,
+      500,
     )
   })
 
-  return app
+  return routes
 }
+
+export type AppType = ReturnType<typeof createApp>
 
 export default createApp({
   hostname: 'localhost',

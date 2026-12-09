@@ -1,8 +1,12 @@
 import { stat } from 'node:fs/promises'
 import type { Server as HttpServer } from 'node:http'
 import { createAdaptorServer } from '@hono/node-server'
-import type { Hono } from 'hono'
+import { getRuntimeKey } from 'hono/adapter'
 import type { ServerConfig } from './config.ts'
+
+export interface FetchApp {
+  fetch: (request: Request) => Response | Promise<Response>
+}
 
 export interface RunningServer {
   port: number
@@ -40,7 +44,7 @@ function listenNode(
 }
 
 async function startBunServer(
-  app: Hono,
+  app: FetchApp,
   config: ServerConfig,
 ): Promise<RunningServer> {
   let port = config.port
@@ -71,7 +75,7 @@ async function startBunServer(
 }
 
 async function startNodeServer(
-  app: Hono,
+  app: FetchApp,
   config: ServerConfig,
 ): Promise<RunningServer> {
   const server = createAdaptorServer({ fetch: app.fetch }) as HttpServer
@@ -81,9 +85,13 @@ async function startNodeServer(
   while (true) {
     try {
       await listenNode(server, port, config.hostname)
-      console.log(`Web server serving at http://${config.hostname}:${port}`)
+      const addr = server.address()
+      const boundPort = typeof addr === 'object' && addr ? addr.port : port
+      console.log(
+        `Web server serving at http://${config.hostname}:${boundPort}`,
+      )
       return {
-        port,
+        port: boundPort,
         hostname: config.hostname,
         close(): Promise<void> {
           return new Promise((resolveClose) => {
@@ -101,7 +109,7 @@ async function startNodeServer(
 }
 
 export async function startServer(
-  app: Hono,
+  app: FetchApp,
   config: ServerConfig,
 ): Promise<RunningServer> {
   const targetStats = await stat(config.targetDir)
@@ -109,7 +117,7 @@ export async function startServer(
     throw new Error(`Target is not a directory: ${config.targetDir}`)
   }
 
-  if (typeof Bun !== 'undefined') {
+  if (getRuntimeKey() === 'bun') {
     return startBunServer(app, config)
   }
   return startNodeServer(app, config)

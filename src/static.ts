@@ -3,8 +3,10 @@ import { stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import type { Context } from 'hono'
+import { getRuntimeKey } from 'hono/adapter'
+import { HTTPException } from 'hono/http-exception'
 import type { ServerConfig } from './config.ts'
-import { applyUnityHeaders, jsonErrorResponse, mimeFor } from './headers.ts'
+import { mimeFor } from './headers.ts'
 
 export type RangeResult = { start: number; end: number } | -1 | null
 
@@ -65,27 +67,13 @@ export async function serveStaticFile(
 ): Promise<Response> {
   const method = c.req.method
   if (pathname.includes('\0')) {
-    return jsonErrorResponse(
-      400,
-      pathname,
-      { statusCode: 400, error: 'Bad Request', message: 'Bad Request' },
-      config,
-      {},
-      method,
-    )
+    throw new HTTPException(400, { message: 'Bad Request' })
   }
 
   const rootDir = resolve(config.targetDir)
   let file = resolve(join(rootDir, pathname))
   if (file !== rootDir && !file.startsWith(rootDir + sep)) {
-    return jsonErrorResponse(
-      403,
-      pathname,
-      { statusCode: 403, error: 'Forbidden', message: 'Forbidden' },
-      config,
-      {},
-      method,
-    )
+    throw new HTTPException(403, { message: 'Forbidden' })
   }
 
   try {
@@ -106,7 +94,6 @@ export async function serveStaticFile(
     })
 
     if (isFresh(c.req.raw.headers, etag, mtimeMs)) {
-      applyUnityHeaders(headers, 304, pathname, config)
       return new Response(null, { status: 304, headers })
     }
 
@@ -122,17 +109,14 @@ export async function serveStaticFile(
     if (rangeHeader && rangeAllowed) {
       const parsed = parseRange(rangeHeader, stats.size)
       if (parsed === -1) {
-        return jsonErrorResponse(
-          416,
-          pathname,
+        c.header('content-range', `bytes */${stats.size}`)
+        return c.json(
           {
             statusCode: 416,
             error: 'Range Not Satisfiable',
             message: 'Range Not Satisfiable',
           },
-          config,
-          { 'content-range': `bytes */${stats.size}` },
-          method,
+          416,
         )
       }
       if (parsed) {
@@ -147,10 +131,14 @@ export async function serveStaticFile(
 
     const length = stats.size === 0 ? 0 : range.end - range.start + 1
     headers.set('content-length', String(length))
-    applyUnityHeaders(headers, status, pathname, config)
 
     if (method === 'HEAD' || length === 0) {
       return new Response(null, { status, headers })
+    }
+
+    if (getRuntimeKey() === 'bun') {
+      const slice = Bun.file(file).slice(range.start, range.end + 1)
+      return new Response(slice, { status, headers })
     }
 
     const nodeStream = createReadStream(file, {
@@ -162,20 +150,12 @@ export async function serveStaticFile(
     ) as unknown as ReadableStream<Uint8Array>
     return new Response(webStream, { status, headers })
   } catch (err) {
+    if (err instanceof HTTPException) throw err
     const code = (err as NodeJS.ErrnoException | undefined)?.code
     if (code && NOT_FOUND_CODES.has(code)) {
-      return jsonErrorResponse(
-        404,
-        pathname,
-        {
-          message: `Route ${method}:${pathname} not found`,
-          error: 'Not Found',
-          statusCode: 404,
-        },
-        config,
-        {},
-        method,
-      )
+      throw new HTTPException(404, {
+        message: `Route ${method}:${pathname} not found`,
+      })
     }
     throw err
   }

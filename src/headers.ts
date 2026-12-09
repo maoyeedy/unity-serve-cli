@@ -1,5 +1,4 @@
 import { extname } from 'node:path'
-import type { ServerConfig } from './config.ts'
 
 const COMPRESSION_HEADERS: ReadonlyArray<readonly [string, 'br' | 'gzip']> = [
   ['.br', 'br'],
@@ -41,11 +40,6 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   '.otf': 'font/otf',
 }
 
-export type HeaderConfig = Pick<
-  ServerConfig,
-  'enableCORS' | 'enableWasmMultithreading'
->
-
 export function mimeFor(file: string): string {
   const type =
     MIME_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream'
@@ -76,20 +70,16 @@ export function unityContentEncoding(lowerPath: string): 'br' | 'gzip' | null {
 }
 
 /**
- * Applies CORS, Unity content type/encoding, and COOP/COEP/CORP isolation
- * headers. Unity type/encoding overrides apply only to 200, 206, and 304
- * responses; errors keep their JSON content type without Content-Encoding.
+ * Applies Unity content type/encoding and COOP/COEP/CORP isolation headers.
+ * Unity type/encoding overrides apply only to 200, 206, and 304 responses;
+ * errors keep their JSON content type without Content-Encoding.
  */
 export function applyUnityHeaders(
   headers: Headers,
   status: number,
   pathname: string,
-  config: HeaderConfig,
+  enableWasmMultithreading: boolean,
 ): void {
-  if (config.enableCORS) {
-    headers.set('access-control-allow-origin', '*')
-  }
-
   if (status === 200 || status === 206 || status === 304) {
     const lowerPath = pathname.toLowerCase()
     const encoding = unityContentEncoding(lowerPath)
@@ -106,28 +96,9 @@ export function applyUnityHeaders(
   // can start under require-corp. Checked after the Unity content type so
   // precompressed .js.gz/.js.br files match.
   const contentType = (headers.get('content-type') ?? '').toLowerCase()
-  if (
-    config.enableWasmMultithreading &&
-    /text\/html|javascript/.test(contentType)
-  ) {
+  if (enableWasmMultithreading && /text\/html|javascript/.test(contentType)) {
     headers.set('cross-origin-opener-policy', 'same-origin')
     headers.set('cross-origin-embedder-policy', 'require-corp')
     headers.set('cross-origin-resource-policy', 'cross-origin')
   }
-}
-
-export function jsonErrorResponse(
-  status: number,
-  pathname: string,
-  payload: unknown,
-  config: HeaderConfig,
-  extraHeaders: Record<string, string> = {},
-  method = 'GET',
-): Response {
-  const body = JSON.stringify(payload)
-  const headers = new Headers(extraHeaders)
-  headers.set('content-type', 'application/json; charset=utf-8')
-  headers.set('content-length', String(Buffer.byteLength(body)))
-  applyUnityHeaders(headers, status, pathname, config)
-  return new Response(method === 'HEAD' ? null : body, { status, headers })
 }

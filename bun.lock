@@ -4,15 +4,13 @@
   "workspaces": {
     "": {
       "name": "unity-serve",
-      "dependencies": {
-        "@hono/node-server": "^2.1.11",
-        "hono": "^5.0.0",
-      },
       "devDependencies": {
         "@biomejs/biome": "^2.6.10",
         "@hono/cli": "^1.0.0",
+        "@hono/node-server": "^2.1.11",
         "@types/bun": "^1.4.5",
         "@types/node": "^26.6.11",
+        "hono": "^5.0.0",
         "typescript": "^7.0.2",
       },
     },
