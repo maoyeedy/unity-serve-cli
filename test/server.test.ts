@@ -55,6 +55,7 @@ beforeAll(async () => {
   await makeBuild(join(root, 'b1'), 'a.wasm.br')
   for (const name of [
     'a.wasm',
+    'a.wasm.br',
     'a.wasm.gz',
     'a.framework.js',
     'a.framework.js.br',
