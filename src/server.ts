@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import type { Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { Server as HttpServer } from 'node:http'
+import { createServer as createNetServer } from 'node:net'
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os'
 import { createAdaptorServer } from '@hono/node-server'
 import { getRuntimeKey } from 'hono/adapter'
@@ -79,12 +80,30 @@ function reportBusyPort(
   stdout.write(`Port ${port} is in use, trying ${port + 1}...\n`)
 }
 
+/**
+ * Bun.serve reports unassignable hosts as EADDRINUSE; probing port 0 via
+ * node:net surfaces the real OS error (e.g. EADDRNOTAVAIL) before port scan.
+ */
+function probeBindableHost(hostname: string): Promise<void> {
+  return new Promise((resolvePromise, reject) => {
+    const probe = createNetServer()
+    probe.once('error', (err) => {
+      reject(err)
+    })
+    probe.once('listening', () => {
+      probe.close(() => resolvePromise())
+    })
+    probe.listen(0, hostname)
+  })
+}
+
 async function startBunServer(
   app: FetchApp,
   config: ServerConfig,
   stdout: { write(chunk: string): unknown },
 ): Promise<RunningServer> {
   let port = config.port
+  let hostVerified = false
   while (true) {
     try {
       const bunServer = Bun.serve({
@@ -103,6 +122,14 @@ async function startBunServer(
     } catch (err) {
       if (!isAddrInUse(err) || port >= 65535) {
         throw listenError(err, config.hostname, port)
+      }
+      if (!hostVerified) {
+        try {
+          await probeBindableHost(config.hostname)
+        } catch (probeErr) {
+          throw listenError(probeErr, config.hostname, port)
+        }
+        hostVerified = true
       }
       reportBusyPort(stdout, port)
       port += 1

@@ -350,6 +350,16 @@ describe('unity-serve CLI and runtime lifecycle', () => {
     }
   })
 
+  test('unassignable HOST fails immediately under Bun instead of scanning to 65535', async () => {
+    const { code, stdout, stderr } = await runCli([root], {
+      HOST: '203.0.113.1',
+      PORT: '59123',
+    })
+    expect(code).toBe(1)
+    expect(stdout).toBe('')
+    expect(stderr).toContain('Cannot listen on 203.0.113.1:59123')
+  })
+
   test.skipIf(!existsSync(distCliEntry) && !process.env.CI)(
     'built Node CLI (dist/cli.js) boots via @hono/node-server and supports PORT=0',
     async () => {

@@ -16,6 +16,7 @@ import {
   scanBuilds,
 } from '../src/scanner.ts'
 import { resolveTheme } from '../src/ui/assets.generated.ts'
+import { filterAndSortBuilds, formatBytes } from '../src/ui/format.ts'
 import { renderBuildsPage } from '../src/ui/render.ts'
 import type { ServerInfoPayload } from '../src/ui/types.ts'
 import { makeBuild } from './helpers.ts'
@@ -304,5 +305,67 @@ describe('scanBuilds and generateHomepage', () => {
       const warnings = computeBuildWarnings(tc.build, tc.context)
       expect(warnings.map((w) => w.code)).toEqual(tc.expectedCodes)
     }
+  })
+
+  test('formatBytes and filterAndSortBuilds handle units, filtering, and sort modes', () => {
+    const sizeCases: ReadonlyArray<readonly [number, string]> = [
+      [512, '512 B'],
+      [1536, '1.5 KB'],
+      [1048576, '1.00 MB'],
+      [2 * 1024 * 1024 * 1024, '2.00 GB'],
+    ]
+    for (const [bytes, expected] of sizeCases) {
+      expect(formatBytes(bytes)).toBe(expected)
+    }
+
+    const builds = [
+      {
+        name: 'Zulu',
+        path: '/Zulu/',
+        size: 200,
+        compressionType: 'Brotli',
+        modifiedAt: '2026-12-03T00:00:00.000Z',
+        multithreaded: false,
+        artifacts: [],
+        warnings: [],
+      },
+      {
+        name: 'Alpha',
+        path: '/Alpha/',
+        size: 100,
+        compressionType: 'Gzip',
+        modifiedAt: '2026-12-02T00:00:00.000Z',
+        multithreaded: false,
+        artifacts: [],
+        warnings: [],
+      },
+      {
+        name: 'Mike',
+        path: '/Mike/',
+        size: 300,
+        compressionType: 'Uncompressed',
+        modifiedAt: '2026-12-01T00:00:00.000Z',
+        multithreaded: false,
+        artifacts: [],
+        warnings: [],
+      },
+    ]
+
+    expect(filterAndSortBuilds(builds, '', 'name').map((b) => b.name)).toEqual([
+      'Alpha',
+      'Mike',
+      'Zulu',
+    ])
+    expect(filterAndSortBuilds(builds, '', 'size').map((b) => b.name)).toEqual([
+      'Mike',
+      'Zulu',
+      'Alpha',
+    ])
+    expect(
+      filterAndSortBuilds(builds, '', 'modified').map((b) => b.name),
+    ).toEqual(['Zulu', 'Alpha', 'Mike'])
+    expect(
+      filterAndSortBuilds(builds, 'brotli', 'name').map((b) => b.name),
+    ).toEqual(['Zulu'])
   })
 })

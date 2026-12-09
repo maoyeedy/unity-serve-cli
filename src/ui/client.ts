@@ -267,9 +267,12 @@ function init(): void {
           const isSelected = build.path === state.selectedPath
           const existing = existingByPath.get(build.path)
           if (existing) {
+            const linkEl =
+              existing.querySelector<HTMLAnchorElement>('a.build-link')
             const nameEl = existing.querySelector('.build-name')
             const compEl = existing.querySelector('.build-compression')
             const sizeEl = existing.querySelector('.build-size')
+            if (linkEl) linkEl.title = `${build.name} (${build.path})`
             if (nameEl) nameEl.textContent = build.name
             if (compEl) compEl.textContent = build.compressionType
             if (sizeEl) sizeEl.textContent = formatBytes(build.size)
@@ -687,6 +690,11 @@ function init(): void {
       workspaceEl.style.setProperty('--split-pct', `${next}%`)
       splitterEl.setAttribute('aria-valuenow', String(Math.round(next)))
       saveSplit(next)
+    })
+    splitterEl.addEventListener('dblclick', () => {
+      workspaceEl.style.setProperty('--split-pct', '55%')
+      splitterEl.setAttribute('aria-valuenow', '55')
+      saveSplit(55)
     })
   }
 

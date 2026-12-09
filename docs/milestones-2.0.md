@@ -25,7 +25,6 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 
 - [x] Add CLI flags (`-p/--port`, `-H/--host`, `--open`, `--cors`, `--no-mt`, `-v/--version`, `-h/--help`) with env var fallbacks (`PORT`, `HOST`, `ENABLE_CORS`, `ENABLE_WASM_MULTITHREADING`).
 - [x] Print a clean startup summary showing local URL, LAN URL when bound to `0.0.0.0`, target directory, discovered build count, and active header flags.
-- Note: Under Bun, `Bun.serve` reports an invalid/unassignable `--host` as `EADDRINUSE`, causing the port loop in `src/server.ts` to scan up to `65535` before failing (the Node bundle fails immediately).
 
 ### M3 -- Unity Static Engine, Build API & SSE (Done)
 
