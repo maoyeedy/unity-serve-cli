@@ -18,15 +18,17 @@
   "scripts": {
     "build": "bun run build:ui && bun build src/cli.ts --outfile dist/cli.js --target node --format esm --minify",
     "build:ui": "bun scripts/build-ui.ts",
-    "check": "bun run build && bun run typecheck && bun run lint && bun test && bun run routes",
+    "check": "bun run build && bun run typecheck && bun run lint && bun run fmt:check && bun test && bun run routes",
     "dev": "bun --watch src/cli.ts",
-    "lint": "bunx biome check .",
-    "lint:fix": "bunx biome check --write .",
+    "fmt": "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check",
+    "lint": "bun lint --no-script",
+    "lint:fix": "bun lint --no-script --fix && bun fmt --no-script",
     "prepublishOnly": "bun run check",
     "routes": "bunx hono routes src/app.ts",
     "start": "node dist/cli.js",
     "test": "bun test",
-    "typecheck": "bunx tsc --noEmit"
+    "typecheck": "bun check --no-script -i"
   },
   "keywords": [
     "unity",
@@ -38,12 +40,10 @@
   "author": "Maoyeedy",
   "license": "MIT",
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
     "@hono/cli": "^1.0.0",
     "@hono/node-server": "^2.1.11",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "1.5.0",
     "@types/node": "^26.6.11",
-    "hono": "^5.0.0",
-    "typescript": "^7.0.2"
+    "hono": "^5.0.0"
   }
 }

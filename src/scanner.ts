@@ -3,13 +3,7 @@ import { lstat, readdir, stat } from 'node:fs/promises'
 import { basename, join, relative, sep } from 'node:path'
 
 export type ArtifactKind =
-  | 'wasm'
-  | 'mem'
-  | 'data'
-  | 'framework'
-  | 'loader'
-  | 'symbols'
-  | 'other'
+  'wasm' | 'mem' | 'data' | 'framework' | 'loader' | 'symbols' | 'other'
 
 export interface BuildArtifact {
   name: string
@@ -19,9 +13,7 @@ export interface BuildArtifact {
 }
 
 export type BuildWarningCode =
-  | 'mt-disabled'
-  | 'brotli-non-localhost'
-  | 'uncompressed-large'
+  'mt-disabled' | 'brotli-non-localhost' | 'uncompressed-large'
 
 export interface BuildWarning {
   code: BuildWarningCode

@@ -15,7 +15,7 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 
 ### M1 -- Toolchain & Hono v5 Skeleton (Done)
 
-- [x] Configure `tsconfig.json` (`"module": "esnext"`, `"moduleResolution": "bundler"`, strict TypeScript) and `biome.json`.
+- [x] Configure `tsconfig.json` (`"module": "esnext"`, `"moduleResolution": "bundler"`, strict TypeScript) and `bunfig.toml` (built-in `bun check`, `bun lint`, `bun fmt` gates).
 - [x] Set up `bun test` and `bun build` to output a single-file ESM CLI at `dist/cli.js` with `#!/usr/bin/env node`.
 - [x] Replace monolithic `index.js` and `homepage.js` with modular `src/` files: `cli.ts`, `config.ts`, `headers.ts`, `static.ts`, `scanner.ts`, `watcher.ts`, `app.ts`, `server.ts`.
 - [x] Implement dual runtime entry (`Bun.serve` when running on Bun, `@hono/node-server` when running on Node) with `EADDRINUSE` port auto-increment and clean `SIGINT`/`SIGTERM` shutdown.
