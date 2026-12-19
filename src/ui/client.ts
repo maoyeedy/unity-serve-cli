@@ -103,7 +103,7 @@ async function copyBuildUrl(path: string): Promise<boolean> {
   area.style.opacity = '0'
   document.body.append(area)
   area.select()
-  let copied = false
+  let copied: boolean
   try {
     copied = document.execCommand('copy')
   } catch {
@@ -680,7 +680,7 @@ function init(): void {
         Number.parseFloat(
           workspaceEl.style.getPropertyValue('--split-pct') || '55',
         ) || 55
-      let next = current
+      let next: number
       if (event.key === 'ArrowLeft') next = clampSplit(current - 2)
       else if (event.key === 'ArrowRight') next = clampSplit(current + 2)
       else if (event.key === 'Home') next = MIN_SPLIT_PCT
