@@ -6,7 +6,7 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 
 - **Package Name:** Keep `unity-serve` (no rename).
 - **Backend:** Hono v5 (`hono@5.x`, ESM-only, Node `>=22.12.0`), `@hono/node-server` on Node and native `Bun.serve({ fetch: app.fetch })` on Bun.
-- **Toolchain:** Bun (`bun test`, `bun build` single-file ESM CLI to `dist/cli.js` with `#!/usr/bin/env node`), TypeScript (`"module": "esnext"`, `"moduleResolution": "bundler"`), Biome, `@hono/cli`.
+- **Toolchain:** Bun (`bun test`, `bun build` single-file ESM CLI to `dist/cli.js` with `#!/usr/bin/env node`), TypeScript (`"module": "Preserve"`, `"moduleResolution": "bundler"`), built-in `bun check`/`bun lint`/`bun fmt` gates, `@hono/cli`.
 - **Static Engine:** Custom Hono handler over `node:fs` preserving exact Unity WebGL headers (`200/206/304` `Content-Encoding`, `unityContentType`, `COOP`/`COEP`/`CORP` on HTML/JS only, `Range`/weak `ETag`/`304`, ignoring `cache-control: no-cache` when `if-none-match` or `if-modified-since` is present per Unity 7000.0, path traversal guard).
 - **Live Updates:** `GET /__api/events` via Hono `streamSSE` (`hono/streaming`) backed by debounced `fs.watch`.
 - **Frontend:** Vanilla TypeScript + CSS bundled inline into the CLI (100% offline, zero external CDNs), strictly following the `frontend-design` Unity Editor Dark preset (`references/unity.md` Dark theme only; no light theme toggle).
