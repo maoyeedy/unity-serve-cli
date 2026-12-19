@@ -60,3 +60,12 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 - [ ] Capture a fresh 2.0 screenshot to `Assets/Screenshot.png`.
 - [ ] Bump `package.json` version to `2.0.0` and pass the full verification gate (`bun run check`).
 - [ ] Merge `2.0` into `master`, review/update GitHub repository settings (description, topics, homepage), create and push tag `v2.0.0`, create the GitHub Release, and publish/verify `unity-serve@2.0.0` on npm.
+
+## Toolchain notes
+
+Dated facts probed on the main machine; version-specific findings live here, not in the migration skill.
+
+- 2026-12-19, Bun 1.5.0 (embedded TypeScript 7.1.2): `bun check`, `bun lint` and `bun fmt` run the same-named package script when one exists (pass `--no-script` for the built-in); `bun test` runs the built-in runner regardless. `bun check --no-script -i` writes `tsconfig.bun-check.tsbuildinfo` beside `tsconfig.json` (gitignored).
+- 2026-12-19: `@types/bun` 1.5.0 matches runtime Bun 1.5.0; pinned exact in `package.json` (`bun pm view @types/bun version` lists the registry latest).
+- 2026-12-19: `bun run build` regenerates `src/ui/assets.generated.ts`; under Bun 1.5.0 the minified `CLIENT_JS` differed from the previously committed blob (stale artifact). Regenerated and committed; both workflows now fail on drift via `git diff --exit-code` after `bun run check`.
+- 2026-12-19: `bun lint` default rules flag `no-useless-assignment` where Biome's recommended preset stayed silent (two findings in `src/ui/client.ts`, fixed the same day).

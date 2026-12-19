@@ -1,4 +1,4 @@
-# This workflow runs test, typecheck, lint, and build gates using Bun and Node,
+# This workflow runs the full verification gate (bun run check) using Bun and Node,
 # then publishes the package to npm when a GitHub release is created.
 
 name: Node.js Package
@@ -17,8 +17,12 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org/
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
       - run: bun install --frozen-lockfile
       - run: bun run check
+      # Fail before publishing when the build regenerates a tracked file differently
+      - run: git diff --exit-code
       - run: npm publish
         env:
           NODE_AUTH_TOKEN: ${{secrets.npm_token}}
