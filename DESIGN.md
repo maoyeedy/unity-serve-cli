@@ -125,6 +125,8 @@ Required rendered evidence at 1440x900 and 390x844:
 
 ### Final repair evidence (2026-12-20 UTC)
 
+Process record: [Unity Editor visual repair](docs/unity-visual-repair.md).
+
 - `bun run check` passed: build, typecheck, lint, format, routes, and budgets; 304 tests passed, 1 Windows child-signal test skipped, 0 failed, with 1,537 assertions. Focused mutation checks for the dark hairline, selection underline, artifact-region focus target, mobile table width, and font budget each produced the expected failure before restoration.
 - Final bytes: boot JavaScript 1,184/4,096; client JavaScript 19,401/32,768; layout CSS 13,542/16,384; largest theme 1,215/8,192; font CSS 22,982/24,576; generated assets 63,042/65,536; minified CLI 145,328/196,608. Consecutive UI builds were byte-identical at SHA-256 `51bf3aa71a0e4107949887cece0f7633047b5dbc9464c929454f833623a9b90b`.
 - Fresh Chromium captures at 1440x900 and 390x844 are clean; the integrated desktop capture is `Assets/Screenshot.png`. CDP confirmed the embedded Inter Regular and SemiBold faces (`isCustomFont: true`), and desktop pane/status rectangles were identical before and after font loading. Both sizes reported zero page overflow, console errors, page errors, request failures, external requests, and invalid rendered text.
