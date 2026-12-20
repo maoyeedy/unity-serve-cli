@@ -1,10 +1,18 @@
 import type { BuildInfo } from '../scanner.ts'
 import {
+  applyBuildsPayload,
+  clampSplitPct,
+  effectiveSplitPct,
   encodingSummary,
   filterAndSortBuilds,
   formatBytes,
   formatModifiedAt,
+  nextSelectionIndex,
   rowIdForPath,
+  SPLIT_DEFAULT_PCT,
+  SPLIT_MAX_PCT,
+  SPLIT_MIN_PCT,
+  SPLIT_STORAGE_KEY,
 } from './format.ts'
 import type {
   BuildsPayload,
@@ -14,36 +22,28 @@ import type {
   SortKey,
 } from './types.ts'
 
-const SPLIT_STORAGE_KEY = 'unity-serve.split'
-const MIN_SPLIT_PCT = 25
-const MAX_SPLIT_PCT = 75
+interface CopyFeedback {
+  text: string
+  until: number
+}
 
 interface AppState {
   builds: BuildInfo[]
   server: ServerInfoPayload
+  targetDir: string
+  hasRootBuild: boolean
   selectedPath: string | null
   query: string
   sortBy: SortKey
   freshness: FreshnessState
   openSections: Set<string>
   lastRenderedListSignature: string
+  lastRenderedQuery: string
+  lastRenderedSort: SortKey
   lastRenderedInspectorKey: string
   copyTimer: number | null
-}
-
-function clampSplit(pct: number): number {
-  return Math.min(MAX_SPLIT_PCT, Math.max(MIN_SPLIT_PCT, pct))
-}
-
-function readSavedSplit(): number {
-  try {
-    const raw = window.localStorage.getItem(SPLIT_STORAGE_KEY)
-    if (!raw) return 55
-    const parsed = Number(raw)
-    return Number.isFinite(parsed) ? clampSplit(parsed) : 55
-  } catch {
-    return 55
-  }
+  copyFeedback: CopyFeedback | null
+  requestedSplitPct: number
 }
 
 function saveSplit(pct: number): void {
@@ -153,18 +153,20 @@ function init(): void {
   const state: AppState = {
     builds: initial.builds,
     server: initial.server,
+    targetDir: initial.targetDir,
+    hasRootBuild: initial.hasRootBuild,
     selectedPath: initial.builds[0]?.path ?? null,
     query: '',
     sortBy: 'name',
     freshness: 'watching',
     openSections: new Set(['info', 'artifacts', 'headers', 'actions']),
     lastRenderedListSignature: '',
+    lastRenderedQuery: '',
+    lastRenderedSort: 'name',
     lastRenderedInspectorKey: '',
     copyTimer: null,
-  }
-
-  if (workspaceEl) {
-    workspaceEl.style.setProperty('--split-pct', `${readSavedSplit()}%`)
+    copyFeedback: null,
+    requestedSplitPct: SPLIT_DEFAULT_PCT,
   }
 
   function updateFreshness(next: FreshnessState, labelOverride?: string): void {
@@ -192,6 +194,14 @@ function init(): void {
     }
     if (urlEl) {
       urlEl.textContent = state.server.localUrl
+    }
+  }
+
+  function updateStatusTarget(): void {
+    const targetEl = document.getElementById('status-target')
+    if (targetEl) {
+      targetEl.textContent = state.targetDir
+      targetEl.title = state.targetDir
     }
   }
 
@@ -225,6 +235,14 @@ function init(): void {
 
     if (signature !== state.lastRenderedListSignature) {
       state.lastRenderedListSignature = signature
+
+      // Preserve list scroll across SSE/refresh updates, but not across
+      // intentional filter/sort changes; explicit selection scrollIntoView
+      // runs after render and is never defeated.
+      const intentionalListChange =
+        state.query !== state.lastRenderedQuery ||
+        state.sortBy !== state.lastRenderedSort
+      const scrollTop = listEl.scrollTop
 
       if (visible.length === 0) {
         const empty = el('div', 'empty-state')
@@ -283,6 +301,10 @@ function init(): void {
         }
         listEl.replaceChildren(...nextNodes)
       }
+
+      if (!intentionalListChange) listEl.scrollTop = scrollTop
+      state.lastRenderedQuery = state.query
+      state.lastRenderedSort = state.sortBy
     }
 
     let activeId: string | null = null
@@ -309,10 +331,6 @@ function init(): void {
     const details = el('details', 'inspector-section')
     details.dataset.section = id
     details.open = state.openSections.has(id)
-    details.addEventListener('toggle', () => {
-      if (details.open) state.openSections.add(id)
-      else state.openSections.delete(id)
-    })
 
     const summary = el('summary')
     const arrow = el('span', 'foldout-arrow')
@@ -327,6 +345,53 @@ function init(): void {
     body.append(bodyContent)
     details.append(body)
     return details
+  }
+
+  /** Registers each section toggle listener exactly once. */
+  function bindSectionToggles(): void {
+    for (const section of Array.from(
+      inspectorPane.querySelectorAll<HTMLDetailsElement>('.inspector-section'),
+    )) {
+      const id = section.dataset.section
+      if (!id || section.dataset.toggleBound === 'true') continue
+      section.dataset.toggleBound = 'true'
+      section.addEventListener('toggle', () => {
+        if (section.open) state.openSections.add(id)
+        else state.openSections.delete(id)
+      })
+    }
+  }
+
+  function captureInspectorFocus(): string | null {
+    const active = document.activeElement
+    if (!active || !inspectorPane.contains(active)) return null
+    const action = active.closest('[data-action]')?.getAttribute('data-action')
+    if (action) return `action:${action}`
+    const section = active.closest<HTMLElement>('.inspector-section')
+    const id = section?.dataset.section
+    if (id) return `section:${id}`
+    return null
+  }
+
+  function restoreInspectorFocus(key: string | null): void {
+    if (!key) return
+    const sep = key.indexOf(':')
+    const kind = key.slice(0, sep)
+    const id = key.slice(sep + 1)
+    let target: Element | null = null
+    if (kind === 'action') {
+      target = inspectorPane.querySelector(`[data-action="${id}"]`)
+    } else if (kind === 'section') {
+      target = inspectorPane.querySelector(
+        `.inspector-section[data-section="${id}"] summary`,
+      )
+    }
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+  }
+
+  function showCopyFeedback(text: string): void {
+    const feedback = document.getElementById('copy-feedback')
+    if (feedback) feedback.textContent = text
   }
 
   function renderInspector(selected: BuildInfo | null): void {
@@ -470,11 +535,20 @@ function init(): void {
     const feedback = el('span', 'action-feedback')
     feedback.id = 'copy-feedback'
     feedback.setAttribute('aria-live', 'polite')
+    if (state.copyFeedback && state.copyFeedback.until > Date.now()) {
+      feedback.textContent = state.copyFeedback.text
+    }
 
     actionsBody.append(launchLink, copyBtn, feedback)
     fragment.append(createSection('actions', 'Actions', actionsBody))
 
+    // Preserve inspector scroll and keyboard focus across re-renders.
+    const scrollTop = inspectorPane.scrollTop
+    const focusKey = captureInspectorFocus()
     inspectorPane.replaceChildren(fragment)
+    inspectorPane.scrollTop = scrollTop
+    restoreInspectorFocus(focusKey)
+    bindSectionToggles()
   }
 
   function render(): void {
@@ -508,6 +582,15 @@ function init(): void {
     row?.scrollIntoView({ block: 'nearest' })
   }
 
+  function applyBuilds(data: BuildsPayload): void {
+    const reconciled = applyBuildsPayload(state, data)
+    state.builds = reconciled.builds
+    state.selectedPath = reconciled.selectedPath
+    state.targetDir = reconciled.targetDir
+    state.hasRootBuild = reconciled.hasRootBuild
+    updateStatusTarget()
+  }
+
   async function refreshAll(): Promise<void> {
     updateFreshness('updated', 'Refreshing...')
     try {
@@ -516,8 +599,7 @@ function init(): void {
         fetch('/__api/server', { cache: 'no-store' }),
       ])
       if (buildsRes.ok) {
-        const data = (await buildsRes.json()) as BuildsPayload
-        state.builds = data.builds
+        applyBuilds((await buildsRes.json()) as BuildsPayload)
       }
       if (serverRes.ok) {
         state.server = (await serverRes.json()) as ServerInfoPayload
@@ -564,31 +646,28 @@ function init(): void {
     const visible = filterAndSortBuilds(state.builds, state.query, state.sortBy)
     if (visible.length === 0) return
 
+    if (event.key === 'Enter' && state.selectedPath) {
+      event.preventDefault()
+      launchBuild(state.selectedPath)
+      return
+    }
+
     const currentIndex = visible.findIndex(
       (build) => build.path === state.selectedPath,
     )
-
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      const next = visible[Math.min(visible.length - 1, currentIndex + 1)]
-      if (next) selectBuild(next.path)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      const prev =
-        visible[currentIndex <= 0 ? 0 : Math.max(0, currentIndex - 1)]
-      if (prev) selectBuild(prev.path)
-    } else if (event.key === 'Home') {
-      event.preventDefault()
-      const first = visible[0]
-      if (first) selectBuild(first.path)
-    } else if (event.key === 'End') {
-      event.preventDefault()
-      const last = visible[visible.length - 1]
-      if (last) selectBuild(last.path)
-    } else if (event.key === 'Enter' && state.selectedPath) {
-      event.preventDefault()
-      launchBuild(state.selectedPath)
-    }
+    const rowEl = listEl.querySelector<HTMLElement>('.build-row')
+    const rowHeight = rowEl?.getBoundingClientRect().height || 28
+    const pageSize = Math.max(1, Math.floor(listEl.clientHeight / rowHeight))
+    const nextIndex = nextSelectionIndex(
+      visible.length,
+      currentIndex,
+      event.key,
+      pageSize,
+    )
+    if (nextIndex === null) return
+    event.preventDefault()
+    const next = visible[nextIndex]
+    if (next) selectBuild(next.path)
   })
 
   inspectorPane.addEventListener('click', (event) => {
@@ -598,14 +677,14 @@ function init(): void {
     if (!copyBtn || !state.selectedPath) return
     const path = state.selectedPath
     void copyBuildUrl(path).then((ok) => {
-      const feedback = document.getElementById('copy-feedback')
-      if (!feedback) return
-      feedback.textContent = ok ? 'Copied URL' : 'Copy failed'
+      const text = ok ? 'Copied URL' : 'Copy failed'
+      state.copyFeedback = { text, until: Date.now() + 2000 }
+      showCopyFeedback(text)
       if (state.copyTimer !== null) window.clearTimeout(state.copyTimer)
       state.copyTimer = window.setTimeout(() => {
-        const current = document.getElementById('copy-feedback')
-        if (current) current.textContent = ''
+        state.copyFeedback = null
         state.copyTimer = null
+        showCopyFeedback('')
       }, 2000)
     })
   })
@@ -651,63 +730,82 @@ function init(): void {
   })
 
   if (splitterEl && workspaceEl) {
+    const splitter = splitterEl
+    const workspace = workspaceEl
+    /**
+     * Applies a requested split clamped to the available pixels so both
+     * panes keep their minimum widths, then mirrors the effective rendered
+     * split into aria-valuenow. The property lives on the root element so
+     * the pre-paint boot script and this code share one source of truth.
+     */
+    function applySplit(requestedPct: number, persist: boolean): void {
+      state.requestedSplitPct = clampSplitPct(requestedPct)
+      const narrow = splitter.offsetParent === null
+      const width = workspace.getBoundingClientRect().width
+      const raw = narrow
+        ? state.requestedSplitPct
+        : effectiveSplitPct(state.requestedSplitPct, width)
+      // Round to hundredths so the CSS value stays tidy and aria-valuenow
+      // still mirrors the effective rendered split.
+      const effective = Math.round(raw * 100) / 100
+      document.documentElement.style.setProperty('--split-pct', `${effective}%`)
+      splitter.setAttribute('aria-valuenow', String(Math.round(effective)))
+      if (persist) saveSplit(state.requestedSplitPct)
+    }
+
+    // Adopt the originally requested split recorded by the pre-paint boot
+    // script (not the already-clamped effective value), then clamp it to
+    // the available pixels and sync aria-valuenow.
+    const requestedAttr = document.documentElement.dataset.requestedSplit ?? ''
+    const bootPct = Number.parseFloat(requestedAttr)
+    applySplit(Number.isFinite(bootPct) ? bootPct : SPLIT_DEFAULT_PCT, false)
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => {
+        applySplit(state.requestedSplitPct, false)
+      })
+      observer.observe(workspace)
+    }
+
     let dragging = false
-    splitterEl.addEventListener('pointerdown', (event) => {
+    splitter.addEventListener('pointerdown', (event) => {
       dragging = true
-      splitterEl.classList.add('is-dragging')
-      splitterEl.setPointerCapture(event.pointerId)
+      splitter.classList.add('is-dragging')
+      splitter.setPointerCapture(event.pointerId)
     })
-    splitterEl.addEventListener('pointermove', (event) => {
+    splitter.addEventListener('pointermove', (event) => {
       if (!dragging) return
-      const rect = workspaceEl.getBoundingClientRect()
+      const rect = workspace.getBoundingClientRect()
       if (rect.width <= 0) return
-      const pct = clampSplit(((event.clientX - rect.left) / rect.width) * 100)
-      workspaceEl.style.setProperty('--split-pct', `${pct.toFixed(1)}%`)
-      splitterEl.setAttribute('aria-valuenow', String(Math.round(pct)))
+      applySplit(((event.clientX - rect.left) / rect.width) * 100, false)
     })
     const stopDrag = () => {
       if (!dragging) return
       dragging = false
-      splitterEl.classList.remove('is-dragging')
-      const raw = workspaceEl.style.getPropertyValue('--split-pct')
-      const pct = Number.parseFloat(raw)
-      if (Number.isFinite(pct)) saveSplit(pct)
+      splitter.classList.remove('is-dragging')
+      saveSplit(state.requestedSplitPct)
     }
-    splitterEl.addEventListener('pointerup', stopDrag)
-    splitterEl.addEventListener('pointercancel', stopDrag)
-    splitterEl.addEventListener('keydown', (event) => {
-      const current =
-        Number.parseFloat(
-          workspaceEl.style.getPropertyValue('--split-pct') || '55',
-        ) || 55
+    splitter.addEventListener('pointerup', stopDrag)
+    splitter.addEventListener('pointercancel', stopDrag)
+    splitter.addEventListener('keydown', (event) => {
+      const current = state.requestedSplitPct
       let next: number
-      if (event.key === 'ArrowLeft') next = clampSplit(current - 2)
-      else if (event.key === 'ArrowRight') next = clampSplit(current + 2)
-      else if (event.key === 'Home') next = MIN_SPLIT_PCT
-      else if (event.key === 'End') next = MAX_SPLIT_PCT
+      if (event.key === 'ArrowLeft') next = current - 2
+      else if (event.key === 'ArrowRight') next = current + 2
+      else if (event.key === 'Home') next = SPLIT_MIN_PCT
+      else if (event.key === 'End') next = SPLIT_MAX_PCT
       else return
       event.preventDefault()
-      workspaceEl.style.setProperty('--split-pct', `${next}%`)
-      splitterEl.setAttribute('aria-valuenow', String(Math.round(next)))
-      saveSplit(next)
+      applySplit(next, true)
     })
-    splitterEl.addEventListener('dblclick', () => {
-      workspaceEl.style.setProperty('--split-pct', '55%')
-      splitterEl.setAttribute('aria-valuenow', '55')
-      saveSplit(55)
+    splitter.addEventListener('dblclick', () => {
+      applySplit(SPLIT_DEFAULT_PCT, true)
     })
   }
 
-  for (const section of Array.from(
-    inspectorPane.querySelectorAll<HTMLDetailsElement>('.inspector-section'),
-  )) {
-    const id = section.dataset.section
-    if (!id) continue
-    section.addEventListener('toggle', () => {
-      if (section.open) state.openSections.add(id)
-      else state.openSections.delete(id)
-    })
-  }
+  // Bind toggle listeners on the SSR-rendered sections exactly once;
+  // client-rendered sections are bound after each inspector render.
+  bindSectionToggles()
 
   if (typeof EventSource !== 'undefined') {
     const source = new EventSource('/__api/events')
@@ -719,8 +817,7 @@ function init(): void {
         return
       }
       try {
-        const payload = JSON.parse(event.data) as BuildsPayload
-        state.builds = payload.builds
+        applyBuilds(JSON.parse(event.data) as BuildsPayload)
         render()
         updateFreshness('updated')
       } catch {
@@ -748,6 +845,8 @@ function init(): void {
       b.size,
     ]),
   })
+  state.lastRenderedQuery = state.query
+  state.lastRenderedSort = state.sortBy
   const initialSelected =
     initialVisible.find((build) => build.path === state.selectedPath) ?? null
   state.lastRenderedInspectorKey = initialSelected

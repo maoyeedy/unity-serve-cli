@@ -369,3 +369,63 @@ describe('scanBuilds and generateHomepage', () => {
     ).toEqual(['Zulu'])
   })
 })
+
+describe('renderBuildsPage hardening contracts', () => {
+  function renderPage(): string {
+    return renderBuildsPage({
+      builds: [
+        {
+          name: 'plain',
+          path: '/plain/',
+          size: 100,
+          compressionType: 'Uncompressed',
+          modifiedAt: '2026-12-09T00:00:00.000Z',
+          multithreaded: false,
+          artifacts: [],
+          warnings: [],
+        },
+      ],
+      server: { ...TEST_SERVER, targetDir: root },
+      targetDir: root,
+      hasRootBuild: false,
+    })
+  }
+
+  test('boot scripts apply the saved split in <head> and re-sync after the splitter', () => {
+    const html = renderPage()
+    const headEnd = html.indexOf('</head>')
+    const splitterIndex = html.indexOf('id="pane-splitter"')
+    // The storage key appears in the boot bundle (embedded twice) and the
+    // client bundle; positions identify each embedding.
+    const headBoot = html.indexOf('unity-serve.split')
+    expect(headBoot).toBeGreaterThan(-1)
+    expect(headBoot).toBeLessThan(headEnd)
+    const bodyBoot = html.indexOf('unity-serve.split', splitterIndex)
+    expect(bodyBoot).toBeGreaterThan(splitterIndex)
+    // Both boot embeddings run before the client bundle.
+    expect(bodyBoot).toBeLessThan(html.lastIndexOf('<script>'))
+  })
+
+  test('splitter SSR markup exposes a valid ARIA range as fallback', () => {
+    const html = renderPage()
+    expect(html).toContain('aria-valuemin="25"')
+    expect(html).toContain('aria-valuemax="75"')
+    expect(html).toContain('aria-valuenow="55"')
+  })
+
+  test('no inline script block contains a literal closing script sequence', () => {
+    const html = renderPage()
+    const blocks = html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)
+    let count = 0
+    for (const match of blocks) {
+      count += 1
+      expect((match[1] ?? '').toLowerCase()).not.toContain('</script')
+    }
+    expect(count).toBeGreaterThan(0)
+  })
+
+  test('exposes the status target element for client updates', () => {
+    const html = renderPage()
+    expect(html).toContain('id="status-target"')
+  })
+})

@@ -16,7 +16,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "bun run build:ui && bun build src/cli.ts --outfile dist/cli.js --target node --format esm --minify",
+    "build": "bun run build:ui && bun build src/cli.ts --outfile dist/cli.js --target node --format esm --minify && bun scripts/check-bundle.ts",
     "build:ui": "bun scripts/build-ui.ts",
     "check": "bun run build && bun run typecheck && bun run lint && bun run fmt:check && bun test && bun run routes",
     "dev": "bun --watch src/cli.ts",

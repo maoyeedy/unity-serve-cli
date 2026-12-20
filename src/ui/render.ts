@@ -1,5 +1,6 @@
 import type { BuildInfo } from '../scanner.ts'
 import {
+  BOOT_JS,
   CLIENT_JS,
   DEFAULT_THEME,
   LAYOUT_CSS,
@@ -12,6 +13,9 @@ import {
   formatBytes,
   formatModifiedAt,
   rowIdForPath,
+  SPLIT_DEFAULT_PCT,
+  SPLIT_MAX_PCT,
+  SPLIT_MIN_PCT,
 } from './format.ts'
 import type { InitialUiState, ServerInfoPayload } from './types.ts'
 
@@ -36,6 +40,15 @@ function escapeHtml(value: string): string {
 
 function escapeJsonForHtml(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c')
+}
+
+/**
+ * Escapes a literal </script sequence (any case) so inline JavaScript can
+ * never terminate its own script element early. The backslash escape is
+ * equivalent inside JS string and template literals.
+ */
+export function escapeInlineScript(js: string): string {
+  return js.replace(/<\/script/gi, (match) => `<\\/${match.slice(2)}`)
 }
 
 function renderRows(
@@ -191,6 +204,7 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<link rel="icon" href="data:,">',
     '<title>Unity WebGL Builds</title>',
     `<style>${THEME_CSS[theme]}\n${LAYOUT_CSS}</style>`,
+    `<script>${escapeInlineScript(BOOT_JS)}</script>`,
     '</head>',
     '<body>',
     '<div class="app-shell">',
@@ -217,12 +231,16 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     renderRows(sortedBuilds, selected?.path ?? null),
     '</div>',
     '</section>',
-    '<div id="pane-splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize panes" aria-valuemin="25" aria-valuemax="75" aria-valuenow="55" tabindex="0"></div>',
+    `<div id="pane-splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize panes" aria-valuemin="${SPLIT_MIN_PCT}" aria-valuemax="${SPLIT_MAX_PCT}" aria-valuenow="${SPLIT_DEFAULT_PCT}" tabindex="0"></div>`,
+    // Second boot embedding: once the splitter exists, synchronize its
+    // ARIA values during parsing so pre-init observers see the effective
+    // split instead of the static fallback.
+    `<script>${escapeInlineScript(BOOT_JS)}</script>`,
     `<section id="inspector-pane" class="inspector-pane" aria-label="Build inspector">${renderInspector(selected, options.server)}</section>`,
     '</main>',
     '<footer class="status-bar">',
     '<div class="status-left">',
-    `<span class="status-target" title="${escapeHtml(options.targetDir)}">${escapeHtml(options.targetDir)}</span>`,
+    `<span id="status-target" class="status-target" title="${escapeHtml(options.targetDir)}">${escapeHtml(options.targetDir)}</span>`,
     `<span id="status-count" class="tabular">${escapeHtml(countLabel)}</span>`,
     '</div>',
     '<div class="status-right">',
@@ -232,7 +250,7 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '</footer>',
     '</div>',
     `<script id="unity-serve-state" type="application/json">${escapeJsonForHtml(initialState)}</script>`,
-    `<script>${CLIENT_JS}</script>`,
+    `<script>${escapeInlineScript(CLIENT_JS)}</script>`,
     '</body>',
     '</html>',
   ].join('\n')

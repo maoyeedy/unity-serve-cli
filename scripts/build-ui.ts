@@ -4,10 +4,30 @@ import { join, resolve } from 'node:path'
 const ROOT = resolve(import.meta.dir, '..')
 const THEMES = ['unity-dark', 'minimal', 'unity-light'] as const
 
-async function main(): Promise<void> {
-  const clientEntry = join(ROOT, 'src', 'ui', 'client.ts')
+// UTF-8 byte budgets from docs/milestones-2.0.md (M6b). 1 KiB = 1024 bytes.
+const BUDGETS = {
+  clientJs: 32 * 1024,
+  bootJs: 4 * 1024,
+  layoutCss: 16 * 1024,
+  themeCss: 8 * 1024,
+  generatedAssets: 64 * 1024,
+} as const
+
+function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).length
+}
+
+function checkBudget(label: string, bytes: number, budget: number): void {
+  if (bytes > budget) {
+    throw new Error(
+      `build-ui: ${label} is ${bytes} bytes, over the ${budget} byte budget`,
+    )
+  }
+}
+
+async function bundle(entry: string, label: string): Promise<string> {
   const buildResult = await Bun.build({
-    entrypoints: [clientEntry],
+    entrypoints: [entry],
     target: 'browser',
     format: 'iife',
     minify: true,
@@ -15,24 +35,35 @@ async function main(): Promise<void> {
 
   if (!buildResult.success) {
     const details = buildResult.logs.map((log) => log.message).join('\n')
-    throw new Error(`UI client build failed:\n${details}`)
+    throw new Error(`${label} build failed:\n${details}`)
   }
 
   const output = buildResult.outputs[0]
   if (!output) {
-    throw new Error('UI client build produced no output bundle')
+    throw new Error(`${label} build produced no output bundle`)
   }
-  const clientJs = (await output.text()).trim()
+  return (await output.text()).trim()
+}
+
+async function main(): Promise<void> {
+  const clientJs = await bundle(
+    join(ROOT, 'src', 'ui', 'client.ts'),
+    'UI client',
+  )
+  const bootJs = await bundle(join(ROOT, 'src', 'ui', 'boot.ts'), 'UI boot')
 
   const layoutCss = (
     await readFile(join(ROOT, 'src', 'ui', 'styles', 'layout.css'), 'utf8')
   ).trim()
 
   const themeEntries: Record<string, string> = {}
+  const themeBytes: Array<readonly [string, number]> = []
   for (const theme of THEMES) {
-    themeEntries[theme] = (
+    const css = (
       await readFile(join(ROOT, 'src', 'ui', 'themes', `${theme}.css`), 'utf8')
     ).trim()
+    themeEntries[theme] = css
+    themeBytes.push([theme, utf8Bytes(css)])
   }
 
   const generated = [
@@ -42,6 +73,7 @@ async function main(): Promise<void> {
     `export const LAYOUT_CSS: string = ${JSON.stringify(layoutCss)}`,
     `export const THEME_CSS: Readonly<Record<ThemeName, string>> = ${JSON.stringify(themeEntries, null, 2)}`,
     `export const CLIENT_JS: string = ${JSON.stringify(clientJs)}`,
+    `export const BOOT_JS: string = ${JSON.stringify(bootJs)}`,
     '',
     'export function resolveTheme(name: string | undefined): ThemeName {',
     "  if (name === 'unity-dark' || name === 'minimal' || name === 'unity-light') {",
@@ -51,6 +83,15 @@ async function main(): Promise<void> {
     '}',
     '',
   ].join('\n')
+
+  // Enforce the roadmap UTF-8 byte budgets during the build.
+  checkBudget('client JavaScript', utf8Bytes(clientJs), BUDGETS.clientJs)
+  checkBudget('boot JavaScript', utf8Bytes(bootJs), BUDGETS.bootJs)
+  checkBudget('layout CSS', utf8Bytes(layoutCss), BUDGETS.layoutCss)
+  for (const [theme, bytes] of themeBytes) {
+    checkBudget(`theme ${theme}`, bytes, BUDGETS.themeCss)
+  }
+  checkBudget('generated assets', utf8Bytes(generated), BUDGETS.generatedAssets)
 
   await writeFile(
     join(ROOT, 'src', 'ui', 'assets.generated.ts'),

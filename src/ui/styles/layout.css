@@ -4,6 +4,12 @@
   box-sizing: border-box;
 }
 
+:root {
+  /* Shared with the pre-paint boot script (src/ui/boot.ts), which derives
+     the workspace width from this token before the DOM exists. */
+  --shell-border-width: 1px;
+}
+
 html,
 body {
   margin: 0;
@@ -19,10 +25,10 @@ body {
 .app-shell {
   display: flex;
   flex-direction: column;
+  height: 100vh;
   height: 100dvh;
-  min-height: 100vh;
   overflow: hidden;
-  border: 1px solid var(--border-window);
+  border: var(--shell-border-width) solid var(--border-window);
 }
 
 .toolbar {
@@ -155,11 +161,13 @@ body {
   min-width: 220px;
   min-height: 0;
   background: var(--bg-pane);
+  /* One track definition shared by the column header and every row. */
+  --list-tracks: minmax(0, 1fr) 120px 84px;
 }
 
 .pane-columns {
   display: grid;
-  grid-template-columns: 1fr 120px 84px;
+  grid-template-columns: var(--list-tracks);
   gap: 8px;
   padding: 4px 10px;
   background: var(--bg-toolbar);
@@ -186,7 +194,7 @@ body {
 
 .build-row {
   display: grid;
-  grid-template-columns: 1fr 120px 84px;
+  grid-template-columns: var(--list-tracks);
   align-items: center;
   gap: 8px;
   min-height: 28px;
@@ -385,7 +393,7 @@ body {
 
 .field-row {
   display: grid;
-  grid-template-columns: minmax(120px, 40%) 1fr;
+  grid-template-columns: minmax(120px, 40%) minmax(0, 1fr);
   gap: 8px;
   min-height: 20px;
   padding: 2px 0;
@@ -422,6 +430,7 @@ body {
   padding: 3px 6px 3px 0;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
 }
 
 .artifact-table th {
@@ -569,6 +578,7 @@ body {
 @media (max-width: 768px) {
   .app-shell {
     height: auto;
+    min-height: 100vh;
     min-height: 100dvh;
     overflow: visible;
   }
@@ -609,6 +619,7 @@ body {
     width: 100%;
     min-width: 0;
     border-bottom: 1px solid var(--border-window);
+    --list-tracks: minmax(0, 1fr) 92px 72px;
   }
 
   .build-list {
@@ -617,7 +628,6 @@ body {
 
   .pane-columns,
   .build-row {
-    grid-template-columns: 1fr 92px 72px;
     gap: 6px;
   }
 
