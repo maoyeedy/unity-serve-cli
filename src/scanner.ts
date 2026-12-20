@@ -55,53 +55,85 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
   '[::1]',
 ])
 
-async function inspectDir(
-  dirPath: string,
-): Promise<{ size: number; latestMtimeMs: number }> {
+interface BuildTreeScan {
+  size: number
+  latestMtimeMs: number
+  artifacts: BuildArtifact[]
+}
+
+/**
+ * Single traversal of one build tree collecting size, latest mtime, and Build
+ * artifacts. Hidden entries, ignored directories, and symlinked entries are
+ * excluded consistently; the build root and the Build directory root are
+ * followed even when symlinked. An inaccessible subdirectory is skipped
+ * without discarding the data already collected.
+ */
+async function scanBuildTree(
+  buildDir: string,
+  ignoredDirs: readonly string[],
+): Promise<BuildTreeScan> {
   let size = 0
   let latestMtimeMs = 0
-  try {
-    latestMtimeMs = (await stat(dirPath)).mtimeMs
-  } catch {
-    return { size: 0, latestMtimeMs: 0 }
-  }
+  const artifacts: BuildArtifact[] = []
 
-  async function recurse(currentDir: string): Promise<void> {
-    let items: string[]
+  const rootStats = await stat(buildDir).catch(() => null)
+  if (!rootStats) return { size, latestMtimeMs, artifacts }
+  latestMtimeMs = rootStats.mtimeMs
+
+  async function recurse(absDir: string, relDir: string): Promise<void> {
+    let entries: Dirent[]
     try {
-      items = await readdir(currentDir)
+      entries = await readdir(absDir, { withFileTypes: true })
     } catch {
       return
     }
-    for (const item of items) {
-      const itemPath = join(currentDir, item)
-      try {
-        const stats = await lstat(itemPath)
-        if (stats.mtimeMs > latestMtimeMs) {
-          latestMtimeMs = stats.mtimeMs
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue
+      const entryRel = relDir ? `${relDir}/${entry.name}` : entry.name
+      if (entry.isDirectory() && ignoredDirs.includes(entry.name)) continue
+      const entryAbs = join(absDir, entry.name)
+      if (entry.isSymbolicLink()) {
+        // The Build directory root is followed even when symlinked, matching
+        // the previous directoryExists/collectBuildArtifacts root behavior;
+        // symlinked entries within the tree are excluded.
+        if (entryRel !== 'Build' || ignoredDirs.includes(entry.name)) continue
+        const targetStats = await stat(entryAbs).catch(() => null)
+        if (!targetStats?.isDirectory()) continue
+        if (targetStats.mtimeMs > latestMtimeMs) {
+          latestMtimeMs = targetStats.mtimeMs
         }
-        if (stats.isDirectory()) {
-          await recurse(itemPath)
-        } else if (stats.isFile()) {
-          size += stats.size
+        await recurse(entryAbs, entryRel)
+        continue
+      }
+      const stats = await lstat(entryAbs).catch(() => null)
+      if (!stats) continue
+      if (stats.mtimeMs > latestMtimeMs) {
+        latestMtimeMs = stats.mtimeMs
+      }
+      if (entry.isDirectory()) {
+        await recurse(entryAbs, entryRel)
+      } else if (entry.isFile()) {
+        size += stats.size
+        if (relDir === 'Build' || relDir.startsWith('Build/')) {
+          const artifactName =
+            relDir === 'Build'
+              ? entry.name
+              : `${relDir.slice('Build/'.length)}/${entry.name}`
+          const { kind, encoding } = classifyArtifact(artifactName)
+          artifacts.push({
+            name: artifactName,
+            kind,
+            size: stats.size,
+            encoding,
+          })
         }
-      } catch {
-        // Skip inaccessible files
       }
     }
   }
 
-  await recurse(dirPath)
-  return { size, latestMtimeMs }
-}
-
-async function directoryExists(path: string): Promise<boolean> {
-  try {
-    const stats = await stat(path)
-    return stats.isDirectory()
-  } catch {
-    return false
-  }
+  await recurse(buildDir, '')
+  artifacts.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  return { size, latestMtimeMs, artifacts }
 }
 
 async function walk(
@@ -262,10 +294,10 @@ export async function scanBuilds(
         targetDir,
         relativePath.replace(/TemplateData$/, ''),
       )
-      const buildSubDir = join(buildDir, 'Build')
-      if (!(await directoryExists(buildSubDir))) continue
-
-      const artifacts = await collectBuildArtifacts(buildSubDir)
+      const { size, latestMtimeMs, artifacts } = await scanBuildTree(
+        buildDir,
+        ignoredDirs,
+      )
       if (!artifacts.some((artifact) => artifact.kind === 'wasm')) continue
 
       const pathParts = relativePath.split(/[/\\]/)
@@ -281,7 +313,6 @@ export async function scanBuilds(
         .split(sep)
         .filter(Boolean)
         .join('/')
-      const { size, latestMtimeMs } = await inspectDir(buildDir)
       const compressionType = detectCompressionType(artifacts)
       const multithreaded = artifacts.some(
         (artifact) => artifact.kind === 'mem',

@@ -8,6 +8,21 @@ export interface BuildWatcher {
   close(): void
 }
 
+/**
+ * Debounce timer source. Injectable so tests can schedule manually instead of
+ * relying on wall-clock sleeps; defaults to the system timers.
+ */
+export interface WatcherScheduler {
+  setTimeout(callback: () => void, ms: number): unknown
+  clearTimeout(handle: unknown): void
+}
+
+const systemScheduler: WatcherScheduler = {
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) =>
+    clearTimeout(handle as ReturnType<typeof setTimeout>),
+}
+
 function isIgnoredEventPath(
   filename: string,
   ignoredDirs: readonly string[],
@@ -22,15 +37,16 @@ export function createBuildWatcher(
   targetDir: string,
   debounceMs = 150,
   ignoredDirs: readonly string[] = DEFAULT_IGNORED_DIRS,
+  scheduler: WatcherScheduler = systemScheduler,
 ): BuildWatcher {
   const listeners = new Set<WatcherListener>()
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let timer: unknown = null
   let closed = false
 
   const notify = () => {
     if (closed) return
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => {
+    if (timer !== null) scheduler.clearTimeout(timer)
+    timer = scheduler.setTimeout(() => {
       timer = null
       if (closed) return
       for (const listener of listeners) {
@@ -70,8 +86,8 @@ export function createBuildWatcher(
     close(): void {
       if (closed) return
       closed = true
-      if (timer) {
-        clearTimeout(timer)
+      if (timer !== null) {
+        scheduler.clearTimeout(timer)
         timer = null
       }
       fsWatcher?.close()
