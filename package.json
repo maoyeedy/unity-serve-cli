@@ -12,6 +12,7 @@
   },
   "files": [
     "dist/cli.js",
+    "FONT-LICENSE.txt",
     "LICENSE.md",
     "README.md"
   ],
