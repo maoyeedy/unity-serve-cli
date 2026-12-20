@@ -23,9 +23,14 @@ export type AppEnv = {
 export interface CreateAppOptions {
   watcher?: BuildWatcher
   getPort?: () => number
+  /** Milliseconds between SSE keepalive comments. Defaults to 5000. */
+  sseHeartbeatMs?: number
 }
 
 export type { BuildsPayload, ServerInfoPayload }
+
+/** Default interval between SSE keepalive comment frames. */
+export const DEFAULT_SSE_HEARTBEAT_MS = 5000
 
 const factory = createFactory<AppEnv>()
 
@@ -173,9 +178,19 @@ export function createApp(
       const closed = new Promise<void>((resolvePromise) => {
         resolveClosed = resolvePromise
       })
+      const heartbeatMs = options.sseHeartbeatMs ?? DEFAULT_SSE_HEARTBEAT_MS
+      let heartbeatTimer: ReturnType<typeof setTimeout> | undefined
+
+      const clearHeartbeat = () => {
+        if (heartbeatTimer !== undefined) {
+          clearTimeout(heartbeatTimer)
+          heartbeatTimer = undefined
+        }
+      }
 
       stream.onAbort(() => {
         aborted = true
+        clearHeartbeat()
         resolveClosed?.()
       })
 
@@ -227,17 +242,51 @@ export function createApp(
         })
       }
 
+      // Keepalive comments reset the socket idle timer between builds events.
+      // Each timer is scheduled after the previous write settles, so heartbeat
+      // writes cannot overlap each other or carry a builds event id.
+      const scheduleHeartbeat = () => {
+        if (aborted) return
+        heartbeatTimer = setTimeout(() => {
+          heartbeatTimer = undefined
+          void sendHeartbeat()
+        }, heartbeatMs)
+      }
+
+      const sendHeartbeat = async () => {
+        if (aborted) return
+        try {
+          // A comment frame, not an event: it never touches the builds sequence.
+          await stream.write(': keepalive\n\n')
+        } catch {
+          aborted = true
+          resolveClosed?.()
+          return
+        }
+        // Hono currently swallows writer errors. Stop when the runtime did
+        // propagate an abort or close; otherwise rely on onAbort cleanup.
+        if (aborted || stream.aborted || stream.closed) {
+          aborted = true
+          resolveClosed?.()
+          return
+        }
+        scheduleHeartbeat()
+      }
+
       const unsubscribe = watcher.subscribe(requestFlush)
 
       try {
-        // The initial frame goes through the same serialized flush loop, so
-        // an update can never overtake or interleave with it.
+        // Arm the heartbeat before the initial flush so a slow initial scan
+        // cannot leave the connection idle past the socket timeout.
+        scheduleHeartbeat()
+        // Builds frames keep their existing serialized flush and id order.
         await flushUpdates()
         if (!aborted) {
           await closed
         }
       } finally {
         aborted = true
+        clearHeartbeat()
         unsubscribe()
         release()
       }

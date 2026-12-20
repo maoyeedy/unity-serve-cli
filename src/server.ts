@@ -118,6 +118,10 @@ async function startBunServer(
         fetch: app.fetch,
         hostname: config.hostname,
         port,
+        // SSE keepalive comments reset the idle timer. Raise the timeout to
+        // its maximum instead of disabling it (0), so ordinary idle
+        // connections stay bounded.
+        idleTimeout: 255,
       })
       const boundPort = bunServer.port ?? port
       onListening?.(boundPort)

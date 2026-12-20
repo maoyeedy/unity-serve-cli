@@ -102,6 +102,20 @@ body {
   background: var(--bg-btn-pressed);
 }
 
+/* Alpha dims the label, fill, and border without dimming the focus outline. */
+.btn[aria-disabled='true'] {
+  background: color-mix(in srgb, var(--bg-btn) 40%, transparent);
+  border-color: color-mix(in srgb, var(--border-btn) 40%, transparent);
+  color: color-mix(in srgb, var(--text-btn) 40%, transparent);
+  cursor: not-allowed;
+}
+
+.btn[aria-disabled='true']:hover,
+.btn[aria-disabled='true']:active {
+  background: color-mix(in srgb, var(--bg-btn) 40%, transparent);
+  border-color: color-mix(in srgb, var(--border-btn) 40%, transparent);
+}
+
 .btn-primary {
   font-weight: 600;
 }
@@ -192,7 +206,19 @@ body {
   outline-offset: -2px;
 }
 
+#build-empty {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Author display rules must not defeat the hidden attribute. */
+#build-list[hidden],
+#build-empty[hidden] {
+  display: none !important;
+}
+
 .build-row {
+  position: relative;
   display: grid;
   grid-template-columns: var(--list-tracks);
   align-items: center;
@@ -203,12 +229,33 @@ body {
   color: var(--text-default);
 }
 
+/* Always-present absolute selection rail; selection changes only its
+   background, so hover and selection never shift row geometry. */
+.build-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: transparent;
+  pointer-events: none;
+}
+
+.build-row.is-selected::before {
+  background: currentColor;
+}
+
 .build-row:not(.is-selected):nth-child(even) {
+  background: var(--bg-alt-row);
+}
+
+.build-row:not(.is-selected):nth-child(odd):hover {
   background: var(--row-hover);
 }
 
-.build-row:not(.is-selected):hover {
-  background: var(--row-hover);
+.build-row:not(.is-selected):nth-child(even):hover {
+  background: var(--row-hover-alt);
 }
 
 .build-row.is-selected {
@@ -258,7 +305,6 @@ body {
   margin: 0;
 }
 
-.splitter:hover,
 .splitter:focus-visible,
 .splitter.is-dragging {
   background: var(--border-input-focus);
@@ -455,9 +501,17 @@ body {
 }
 
 .action-feedback {
-  color: var(--text-ok);
+  color: var(--text-muted);
   font-size: 12px;
   min-height: 18px;
+}
+
+.action-feedback[data-state='ok'] {
+  color: var(--text-ok);
+}
+
+.action-feedback[data-state='error'] {
+  color: var(--text-error);
 }
 
 .status-ok {
@@ -530,11 +584,32 @@ body {
   white-space: nowrap;
 }
 
+.status-cadence {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .freshness {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
+}
+
+/* The hidden ::after peer reserves the longest freshness label at real
+   font metrics so the status URL never moves between labels. */
+#freshness-text {
+  display: inline-grid;
+}
+
+#freshness-label,
+#freshness-text::after {
+  grid-area: 1 / 1;
+}
+
+#freshness-text::after {
+  content: 'Live updates unavailable';
+  visibility: hidden;
 }
 
 .freshness-mark {
@@ -545,13 +620,22 @@ body {
   background: var(--icon-ok);
 }
 
+.freshness.is-watching .freshness-mark,
+.freshness.is-updated .freshness-mark {
+  border-radius: 50%;
+  background: var(--icon-ok);
+}
+
+.freshness.is-refreshing .freshness-mark,
+.freshness.is-connecting .freshness-mark {
+  border-radius: 0;
+  background: var(--icon-gray);
+}
+
+.freshness.is-stale .freshness-mark,
 .freshness.is-reconnecting .freshness-mark {
   border-radius: 0;
   background: var(--icon-warning);
-}
-
-.freshness.is-updated .freshness-mark {
-  background: var(--icon-ok);
 }
 
 ::-webkit-scrollbar {

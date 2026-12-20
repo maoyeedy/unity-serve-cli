@@ -429,3 +429,82 @@ describe('renderBuildsPage hardening contracts', () => {
     expect(html).toContain('id="status-target"')
   })
 })
+
+describe('renderBuildsPage interaction hardening markup', () => {
+  const pageBuild = {
+    name: 'plain',
+    path: '/plain/',
+    size: 100,
+    compressionType: 'Uncompressed',
+    modifiedAt: '2026-12-09T00:00:00.000Z',
+    multithreaded: false,
+    artifacts: [],
+    warnings: [],
+  }
+
+  function renderPage(builds: readonly (typeof pageBuild)[]): string {
+    return renderBuildsPage({
+      builds,
+      server: { ...TEST_SERVER, targetDir: root },
+      targetDir: root,
+      hasRootBuild: false,
+    })
+  }
+
+  /** Extracts a tag's attribute text starting at the given id. */
+  function tagAttributes(html: string, id: string): string {
+    const start = html.indexOf(`id="${id}"`)
+    expect(start).toBeGreaterThan(-1)
+    return html.slice(start, html.indexOf('>', start))
+  }
+
+  test('status bar always carries the static server-events cadence text', () => {
+    const html = renderPage([pageBuild])
+    expect(html).toContain(
+      '<span class="status-cadence">Live via server events</span>',
+    )
+  })
+
+  test('freshness text is a wrapper containing the label with initial Connecting state', () => {
+    const html = renderPage([pageBuild])
+    expect(html).toMatch(
+      /<span id="freshness-text"><span id="freshness-label">Connecting<\/span><\/span>/,
+    )
+    const indicator = tagAttributes(html, 'freshness-indicator')
+    expect(indicator).toContain('class="freshness is-connecting"')
+    expect(indicator).toContain('aria-live="polite"')
+    // The live region carries the derived reason in its title.
+    expect(indicator).toMatch(/title="[^"]+"/)
+  })
+
+  test('build list holds options only and the empty state is a hidden sibling', () => {
+    const html = renderPage([pageBuild])
+    const listStart = html.indexOf('id="build-list"')
+    const emptyStart = html.indexOf('id="build-empty"')
+    expect(listStart).toBeGreaterThan(-1)
+    expect(emptyStart).toBeGreaterThan(listStart)
+    const between = html.slice(listStart, emptyStart)
+    expect(between).not.toContain('empty-state')
+    expect(between.match(/role="option"/g)?.length).toBe(1)
+    expect(tagAttributes(html, 'build-list')).not.toContain('hidden')
+    expect(tagAttributes(html, 'build-empty')).toContain('hidden')
+    expect(tagAttributes(html, 'build-empty')).toContain('tabindex="-1"')
+  })
+
+  test('no builds render a hidden list and a visible empty-state sibling', () => {
+    const html = renderPage([])
+    const listStart = html.indexOf('id="build-list"')
+    const emptyStart = html.indexOf('id="build-empty"')
+    expect(emptyStart).toBeGreaterThan(listStart)
+    expect(html.slice(listStart, emptyStart)).not.toContain('role="option"')
+    expect(tagAttributes(html, 'build-list')).toContain('hidden')
+    expect(tagAttributes(html, 'build-empty')).not.toContain('hidden')
+    expect(html).toContain('No Unity WebGL builds found in this directory.')
+  })
+
+  test('refresh button exposes the idle title for the client gate', () => {
+    const html = renderPage([pageBuild])
+    const button = tagAttributes(html, 'refresh-btn')
+    expect(button).toContain('title="Refresh builds and server info"')
+  })
+})

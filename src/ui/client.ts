@@ -1,14 +1,24 @@
 import type { BuildInfo } from '../scanner.ts'
 import {
+  acquireRefreshGate,
   applyBuildsPayload,
   clampSplitPct,
   effectiveSplitPct,
+  EMPTY_STATE_COPY,
   encodingSummary,
   filterAndSortBuilds,
+  foldoutKeyAction,
   formatBytes,
   formatModifiedAt,
+  FRESHNESS_STATE_CLASSES,
   nextSelectionIndex,
+  presentFreshness,
+  releaseRefreshGate,
+  REFRESH_BUSY_TITLE,
+  REFRESH_IDLE_TITLE,
+  type RefreshGate,
   rowIdForPath,
+  structuralFocusTarget,
   SPLIT_DEFAULT_PCT,
   SPLIT_MAX_PCT,
   SPLIT_MIN_PCT,
@@ -16,7 +26,7 @@ import {
 } from './format.ts'
 import type {
   BuildsPayload,
-  FreshnessState,
+  ConnectionStatus,
   InitialUiState,
   ServerInfoPayload,
   SortKey,
@@ -24,6 +34,7 @@ import type {
 
 interface CopyFeedback {
   text: string
+  state: 'ok' | 'error'
   until: number
 }
 
@@ -35,7 +46,12 @@ interface AppState {
   selectedPath: string | null
   query: string
   sortBy: SortKey
-  freshness: FreshnessState
+  connection: ConnectionStatus
+  buildsVersion: number
+  buildsFailed: boolean
+  serverFailed: boolean
+  updated: boolean
+  refreshGate: RefreshGate
   openSections: Set<string>
   lastRenderedListSignature: string
   lastRenderedQuery: string
@@ -143,7 +159,8 @@ function init(): void {
   const countEl = document.getElementById('status-count')
   const urlEl = document.getElementById('status-url')
   const freshnessEl = document.getElementById('freshness-indicator')
-  const freshnessTextEl = document.getElementById('freshness-text')
+  const freshnessLabelEl = document.getElementById('freshness-label')
+  const buildEmptyEl = document.getElementById('build-empty')
 
   if (!buildsListEl || !inspectorEl) return
 
@@ -158,7 +175,13 @@ function init(): void {
     selectedPath: initial.builds[0]?.path ?? null,
     query: '',
     sortBy: 'name',
-    freshness: 'watching',
+    connection:
+      typeof EventSource !== 'undefined' ? 'connecting' : 'unsupported',
+    buildsVersion: 0,
+    buildsFailed: false,
+    serverFailed: false,
+    updated: false,
+    refreshGate: { busy: false },
     openSections: new Set(['info', 'artifacts', 'headers', 'actions']),
     lastRenderedListSignature: '',
     lastRenderedQuery: '',
@@ -169,18 +192,43 @@ function init(): void {
     requestedSplitPct: SPLIT_DEFAULT_PCT,
   }
 
-  function updateFreshness(next: FreshnessState, labelOverride?: string): void {
-    state.freshness = next
-    if (!freshnessEl || !freshnessTextEl) return
-    freshnessEl.classList.remove('is-watching', 'is-updated', 'is-reconnecting')
-    freshnessEl.classList.add(`is-${next}`)
-    if (labelOverride) {
-      freshnessTextEl.textContent = labelOverride
-      return
+  /** Derives and applies the freshness label, class, and reason title. */
+  function syncFreshness(): void {
+    const presentation = presentFreshness({
+      connection: state.connection,
+      refreshing: state.refreshGate.busy,
+      buildsFailed: state.buildsFailed,
+      serverFailed: state.serverFailed,
+      updated: state.updated,
+    })
+    if (freshnessEl) {
+      for (const cls of FRESHNESS_STATE_CLASSES) {
+        freshnessEl.classList.remove(cls)
+      }
+      freshnessEl.classList.add(presentation.stateClass)
+      freshnessEl.title = presentation.reason
     }
-    if (next === 'watching') freshnessTextEl.textContent = 'Watching'
-    else if (next === 'updated') freshnessTextEl.textContent = 'Up to date'
-    else freshnessTextEl.textContent = 'Reconnecting'
+    if (freshnessLabelEl) {
+      freshnessLabelEl.textContent = presentation.label
+    }
+  }
+
+  /**
+   * Busy Refresh semantics: the focused button stays in place with
+   * aria-disabled/aria-busy and an explanatory title; idle restores the
+   * normal title and removes the busy attributes.
+   */
+  function setRefreshBusy(busy: boolean): void {
+    if (!refreshBtnEl) return
+    if (busy) {
+      refreshBtnEl.setAttribute('aria-disabled', 'true')
+      refreshBtnEl.setAttribute('aria-busy', 'true')
+      refreshBtnEl.title = REFRESH_BUSY_TITLE
+    } else {
+      refreshBtnEl.removeAttribute('aria-disabled')
+      refreshBtnEl.removeAttribute('aria-busy')
+      refreshBtnEl.title = REFRESH_IDLE_TITLE
+    }
   }
 
   function updateStatusBar(visibleCount: number): void {
@@ -226,14 +274,41 @@ function init(): void {
     return row
   }
 
+  /** Fills the #build-empty sibling for the current empty state. */
+  function renderBuildEmpty(): void {
+    if (!buildEmptyEl) return
+    buildEmptyEl.replaceChildren()
+    if (state.builds.length === 0) {
+      buildEmptyEl.append(
+        el('p', undefined, EMPTY_STATE_COPY.noBuilds),
+        el('p', undefined, EMPTY_STATE_COPY.noBuildsGuidance),
+      )
+    } else {
+      buildEmptyEl.append(el('p', undefined, EMPTY_STATE_COPY.noMatches))
+      const clearBtn = el('button', 'btn control', EMPTY_STATE_COPY.clearFilter)
+      clearBtn.type = 'button'
+      clearBtn.dataset.action = 'clear-filter'
+      buildEmptyEl.append(clearBtn)
+    }
+  }
+
   function renderBuildList(visible: readonly BuildInfo[]): void {
     const signature = JSON.stringify({
       hasAny: state.builds.length > 0,
       query: state.query.trim(),
       rows: visible.map((b) => [b.path, b.name, b.compressionType, b.size]),
     })
+    let focusTarget: 'list' | 'empty' | null = null
 
     if (signature !== state.lastRenderedListSignature) {
+      const focusInList = listEl.contains(document.activeElement)
+      const focusInEmpty =
+        buildEmptyEl?.contains(document.activeElement) ?? false
+      focusTarget = structuralFocusTarget(
+        visible.length,
+        focusInList,
+        focusInEmpty,
+      )
       state.lastRenderedListSignature = signature
 
       // Preserve list scroll across SSE/refresh updates, but not across
@@ -245,34 +320,18 @@ function init(): void {
       const scrollTop = listEl.scrollTop
 
       if (visible.length === 0) {
-        const empty = el('div', 'empty-state')
-        if (state.builds.length === 0) {
-          empty.append(
-            el(
-              'p',
-              undefined,
-              'No Unity WebGL builds found in this directory.',
-            ),
-          )
-          empty.append(
-            el(
-              'p',
-              undefined,
-              'Build into a subfolder here, or serve a Unity build directory directly.',
-            ),
-          )
-        } else {
-          empty.append(
-            el('p', undefined, 'No builds match the current filter.'),
-          )
-          const clearBtn = el('button', 'btn control', 'Clear Filter')
-          clearBtn.type = 'button'
-          clearBtn.dataset.action = 'clear-filter'
-          empty.append(clearBtn)
-        }
-        listEl.replaceChildren(empty)
+        // The listbox contains options only; explanatory text and the Clear
+        // Filter control live in the #build-empty sibling, toggled hidden.
+        listEl.replaceChildren()
+        listEl.hidden = true
         listEl.removeAttribute('aria-activedescendant')
+        if (buildEmptyEl) {
+          renderBuildEmpty()
+          buildEmptyEl.hidden = false
+        }
       } else {
+        if (buildEmptyEl) buildEmptyEl.hidden = true
+        listEl.hidden = false
         const existingByPath = new Map<string, HTMLElement>()
         for (const child of Array.from(listEl.children)) {
           if (child instanceof HTMLElement && child.dataset.path) {
@@ -320,6 +379,13 @@ function init(): void {
       listEl.setAttribute('aria-activedescendant', activeId)
     } else {
       listEl.removeAttribute('aria-activedescendant')
+    }
+
+    // Never leave focus on a hidden structural state or drop it to body.
+    if (focusTarget === 'empty') {
+      buildEmptyEl?.focus({ preventScroll: true })
+    } else if (focusTarget === 'list') {
+      listEl.focus({ preventScroll: true })
     }
   }
 
@@ -389,9 +455,18 @@ function init(): void {
     if (target instanceof HTMLElement) target.focus({ preventScroll: true })
   }
 
-  function showCopyFeedback(text: string): void {
+  function showCopyFeedback(
+    text: string,
+    feedbackState: 'ok' | 'error' | null,
+  ): void {
     const feedback = document.getElementById('copy-feedback')
-    if (feedback) feedback.textContent = text
+    if (!feedback) return
+    feedback.textContent = text
+    if (feedbackState) {
+      feedback.dataset.state = feedbackState
+    } else {
+      delete feedback.dataset.state
+    }
   }
 
   function renderInspector(selected: BuildInfo | null): void {
@@ -537,6 +612,7 @@ function init(): void {
     feedback.setAttribute('aria-live', 'polite')
     if (state.copyFeedback && state.copyFeedback.until > Date.now()) {
       feedback.textContent = state.copyFeedback.text
+      feedback.dataset.state = state.copyFeedback.state
     }
 
     actionsBody.append(launchLink, copyBtn, feedback)
@@ -588,41 +664,79 @@ function init(): void {
     state.selectedPath = reconciled.selectedPath
     state.targetDir = reconciled.targetDir
     state.hasRootBuild = reconciled.hasRootBuild
+    // Every applied payload (SSE or Refresh) advances the builds version so
+    // a Refresh captured before it can detect and skip stale data, and a
+    // successful payload clears the builds target failure.
+    state.buildsVersion += 1
+    state.buildsFailed = false
+    state.updated = true
     updateStatusTarget()
   }
 
   async function refreshAll(): Promise<void> {
-    updateFreshness('updated', 'Refreshing...')
+    // One request pair in flight; repeated activation is ignored.
+    if (!acquireRefreshGate(state.refreshGate)) return
+    setRefreshBusy(true)
+    syncFreshness()
+    // SSE wins during Refresh: capture the version before fetching so a
+    // payload from an older version than an SSE update is not applied.
+    const versionAtCapture = state.buildsVersion
     try {
-      const [buildsRes, serverRes] = await Promise.all([
+      const [buildsResult, serverResult] = await Promise.allSettled([
         fetch('/__api/builds', { cache: 'no-store' }),
         fetch('/__api/server', { cache: 'no-store' }),
       ])
-      if (buildsRes.ok) {
-        applyBuilds((await buildsRes.json()) as BuildsPayload)
+
+      if (buildsResult.status === 'fulfilled' && buildsResult.value.ok) {
+        try {
+          const payload = (await buildsResult.value.json()) as BuildsPayload
+          state.buildsFailed = false
+          if (state.buildsVersion === versionAtCapture) {
+            applyBuilds(payload)
+          }
+          // Otherwise an SSE payload advanced the version during the
+          // fetch; the older Refresh payload is deliberately not applied.
+        } catch {
+          state.buildsFailed = true
+        }
+      } else {
+        state.buildsFailed = true
       }
-      if (serverRes.ok) {
-        state.server = (await serverRes.json()) as ServerInfoPayload
+
+      // Server config has no SSE channel and applies normally.
+      if (serverResult.status === 'fulfilled' && serverResult.value.ok) {
+        try {
+          state.server = (await serverResult.value.json()) as ServerInfoPayload
+          state.serverFailed = false
+          state.updated = true
+        } catch {
+          state.serverFailed = true
+        }
+      } else {
+        state.serverFailed = true
       }
+
       render()
-      updateFreshness('updated', 'Up to date')
-    } catch {
-      updateFreshness('reconnecting')
+    } finally {
+      releaseRefreshGate(state.refreshGate)
+      setRefreshBusy(false)
+      syncFreshness()
     }
   }
+
+  buildEmptyEl?.addEventListener('click', (event) => {
+    const target = event.target
+    if (!(target instanceof HTMLElement)) return
+    if (!target.closest('[data-action="clear-filter"]')) return
+    state.query = ''
+    if (searchInputEl) searchInputEl.value = ''
+    render()
+    listEl.focus({ preventScroll: true })
+  })
 
   listEl.addEventListener('click', (event) => {
     const target = event.target
     if (!(target instanceof HTMLElement)) return
-
-    const clearBtn = target.closest('[data-action="clear-filter"]')
-    if (clearBtn) {
-      state.query = ''
-      if (searchInputEl) searchInputEl.value = ''
-      render()
-      listEl.focus({ preventScroll: true })
-      return
-    }
 
     const row = target.closest<HTMLElement>('.build-row')
     if (!row?.dataset.path) return
@@ -670,6 +784,21 @@ function init(): void {
     if (next) selectBuild(next.path)
   })
 
+  inspectorPane.addEventListener('keydown', (event) => {
+    const target = event.target
+    if (!(target instanceof HTMLElement)) return
+    const summary = target.closest('summary')
+    if (!summary) return
+    const details = summary.parentElement
+    if (!(details instanceof HTMLDetailsElement)) return
+    // ArrowRight opens a closed section and ArrowLeft closes an open one;
+    // every other key (including native Enter/Space) is left untouched.
+    const nextOpen = foldoutKeyAction(event.key, details.open)
+    if (nextOpen === null) return
+    event.preventDefault()
+    details.open = nextOpen
+  })
+
   inspectorPane.addEventListener('click', (event) => {
     const target = event.target
     if (!(target instanceof HTMLElement)) return
@@ -678,13 +807,18 @@ function init(): void {
     const path = state.selectedPath
     void copyBuildUrl(path).then((ok) => {
       const text = ok ? 'Copied URL' : 'Copy failed'
-      state.copyFeedback = { text, until: Date.now() + 2000 }
-      showCopyFeedback(text)
+      const feedbackState = ok ? 'ok' : 'error'
+      state.copyFeedback = {
+        text,
+        state: feedbackState,
+        until: Date.now() + 2000,
+      }
+      showCopyFeedback(text, feedbackState)
       if (state.copyTimer !== null) window.clearTimeout(state.copyTimer)
       state.copyTimer = window.setTimeout(() => {
         state.copyFeedback = null
         state.copyTimer = null
-        showCopyFeedback('')
+        showCopyFeedback('', null)
       }, 2000)
     })
   })
@@ -702,7 +836,9 @@ function init(): void {
         state.query = ''
         render()
       } else {
-        listEl.focus({ preventScroll: true })
+        const focusTarget =
+          listEl.hidden && buildEmptyEl ? buildEmptyEl : listEl
+        focusTarget.focus({ preventScroll: true })
       }
     }
   })
@@ -810,7 +946,8 @@ function init(): void {
   if (typeof EventSource !== 'undefined') {
     const source = new EventSource('/__api/events')
     source.addEventListener('open', () => {
-      updateFreshness('watching')
+      state.connection = 'open'
+      syncFreshness()
     })
     source.addEventListener('builds', (event) => {
       if (!(event instanceof MessageEvent) || typeof event.data !== 'string') {
@@ -819,15 +956,21 @@ function init(): void {
       try {
         applyBuilds(JSON.parse(event.data) as BuildsPayload)
         render()
-        updateFreshness('updated')
+        syncFreshness()
       } catch {
         // Ignore malformed SSE payload
       }
     })
     source.addEventListener('error', () => {
-      updateFreshness('reconnecting')
+      state.connection =
+        source.readyState === EventSource.CLOSED ? 'unavailable' : 'closed'
+      syncFreshness()
     })
   }
+
+  // Align the live region with the SSR Connecting state (or mark live
+  // updates unavailable when the browser cannot keep the channel).
+  syncFreshness()
 
   // Initial sync so client signature matches SSR DOM without rebuilding focus.
   const initialVisible = filterAndSortBuilds(

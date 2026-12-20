@@ -1,13 +1,20 @@
 import { describe, expect, test } from 'bun:test'
 import type { BuildInfo } from '../src/scanner.ts'
 import {
+  acquireRefreshGate,
   applyBuildsPayload,
   clampSplitPct,
   effectiveSplitPct,
+  foldoutKeyAction,
   formatModifiedAt,
   nextSelectionIndex,
+  presentFreshness,
+  releaseRefreshGate,
   rowIdForPath,
+  structuralFocusTarget,
 } from '../src/ui/format.ts'
+import type { FreshnessInput } from '../src/ui/types.ts'
+import type { FreshnessPresentation } from '../src/ui/format.ts'
 import { escapeInlineScript } from '../src/ui/render.ts'
 
 describe('formatModifiedAt renders explicit UTC', () => {
@@ -203,4 +210,164 @@ describe('escapeInlineScript prevents script-element termination', () => {
     expect(escaped).toBe('"<\\/script>"')
     expect(eval(escaped)).toBe('</script>')
   })
+})
+
+describe('presentFreshness derives spec labels with the spec priority', () => {
+  const base: FreshnessInput = {
+    connection: 'open',
+    refreshing: false,
+    buildsFailed: false,
+    serverFailed: false,
+    updated: false,
+  }
+  // [input overrides, expected label, expected state class]
+  const cases: ReadonlyArray<
+    readonly [
+      Partial<FreshnessInput>,
+      string,
+      FreshnessPresentation['stateClass'],
+    ]
+  > = [
+    // Connection loss and unavailability outrank everything.
+    [{ connection: 'closed' }, 'Reconnecting', 'is-reconnecting'],
+    [
+      {
+        connection: 'closed',
+        refreshing: true,
+        buildsFailed: true,
+        serverFailed: true,
+        updated: true,
+      },
+      'Reconnecting',
+      'is-reconnecting',
+    ],
+    [{ connection: 'unavailable' }, 'Live updates unavailable', 'is-stale'],
+    [
+      { connection: 'unavailable', refreshing: true, updated: true },
+      'Live updates unavailable',
+      'is-stale',
+    ],
+    [{ connection: 'unsupported' }, 'Live updates unavailable', 'is-stale'],
+    [
+      { connection: 'unsupported', refreshing: true, updated: true },
+      'Live updates unavailable',
+      'is-stale',
+    ],
+    // Refresh activity outranks failures and the updated flag.
+    [{ refreshing: true }, 'Refreshing', 'is-refreshing'],
+    [
+      {
+        refreshing: true,
+        buildsFailed: true,
+        serverFailed: true,
+        updated: true,
+      },
+      'Refreshing',
+      'is-refreshing',
+    ],
+    // Per-target failures outrank the updated flag.
+    [{ buildsFailed: true, serverFailed: true }, 'Refresh failed', 'is-stale'],
+    [
+      { buildsFailed: true, serverFailed: true, updated: true },
+      'Refresh failed',
+      'is-stale',
+    ],
+    [{ buildsFailed: true }, 'Builds refresh failed', 'is-stale'],
+    [
+      { buildsFailed: true, updated: true },
+      'Builds refresh failed',
+      'is-stale',
+    ],
+    [{ serverFailed: true }, 'Server refresh failed', 'is-stale'],
+    [
+      { serverFailed: true, updated: true },
+      'Server refresh failed',
+      'is-stale',
+    ],
+    // The updated flag outranks watching/connecting.
+    [{ updated: true }, 'Up to date', 'is-updated'],
+    [{ updated: true, connection: 'connecting' }, 'Up to date', 'is-updated'],
+    [{ connection: 'connecting' }, 'Connecting', 'is-connecting'],
+    [{}, 'Watching', 'is-watching'],
+  ]
+  for (const [overrides, label, stateClass] of cases) {
+    test(`presentFreshness(${JSON.stringify(overrides)}) -> ${label}`, () => {
+      const result = presentFreshness({ ...base, ...overrides })
+      expect(result.label).toBe(label)
+      expect(result.stateClass).toBe(stateClass)
+      // Every state carries a reason for the live region title.
+      expect(result.reason.length).toBeGreaterThan(0)
+    })
+  }
+
+  test('distinguishes permanent channel failure from missing browser support', () => {
+    expect(
+      presentFreshness({ ...base, connection: 'unavailable' }).reason,
+    ).toBe('Live update channel closed; reload or restart the server')
+    expect(
+      presentFreshness({ ...base, connection: 'unsupported' }).reason,
+    ).toBe('Live updates are unavailable in this browser')
+  })
+})
+
+describe('structural focus follows list and empty-state transitions', () => {
+  // [visible count, focus in list, focus in empty, expected focus target]
+  const cases: ReadonlyArray<
+    readonly [number, boolean, boolean, 'list' | 'empty' | null]
+  > = [
+    [0, true, false, 'empty'],
+    [0, false, true, 'empty'],
+    [0, false, false, null],
+    [1, false, true, 'list'],
+    [1, true, false, null],
+    [1, false, false, null],
+  ]
+  for (const [visibleCount, focusInList, focusInEmpty, expected] of cases) {
+    test(`structuralFocusTarget(${visibleCount}, ${focusInList}, ${focusInEmpty}) -> ${expected}`, () => {
+      expect(
+        structuralFocusTarget(visibleCount, focusInList, focusInEmpty),
+      ).toBe(expected)
+    })
+  }
+})
+
+describe('refresh gate permits one request pair in flight', () => {
+  test('reentry while busy is ignored until release', () => {
+    const gate = { busy: false }
+    expect(acquireRefreshGate(gate)).toBe(true)
+    expect(gate.busy).toBe(true)
+    expect(acquireRefreshGate(gate)).toBe(false)
+    expect(acquireRefreshGate(gate)).toBe(false)
+    releaseRefreshGate(gate)
+    expect(gate.busy).toBe(false)
+    expect(acquireRefreshGate(gate)).toBe(true)
+  })
+
+  test('release is safe when idle', () => {
+    const gate = { busy: false }
+    releaseRefreshGate(gate)
+    expect(gate.busy).toBe(false)
+    expect(acquireRefreshGate(gate)).toBe(true)
+  })
+})
+
+describe('foldoutKeyAction maps arrow keys to details transitions', () => {
+  // [key, details open, expected next open state or null when unhandled]
+  const cases: ReadonlyArray<readonly [string, boolean, boolean | null]> = [
+    ['ArrowRight', false, true],
+    ['ArrowRight', true, null],
+    ['ArrowLeft', true, false],
+    ['ArrowLeft', false, null],
+    // Native Enter/Space and unrelated keys are never handled.
+    ['Enter', false, null],
+    ['Enter', true, null],
+    [' ', false, null],
+    [' ', true, null],
+    ['ArrowDown', false, null],
+  ]
+  for (const [key, open, expected] of cases) {
+    test(`foldoutKeyAction(${JSON.stringify(key)}, ${open}) === ${expected}`, () => {
+      expect(foldoutKeyAction(key, open)).toBe(expected)
+    })
+  }
 })

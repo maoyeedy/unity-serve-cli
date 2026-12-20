@@ -8,10 +8,13 @@ import {
   type ThemeName,
 } from './assets.generated.ts'
 import {
+  EMPTY_STATE_COPY,
   encodingSummary,
   filterAndSortBuilds,
   formatBytes,
   formatModifiedAt,
+  presentFreshness,
+  REFRESH_IDLE_TITLE,
   rowIdForPath,
   SPLIT_DEFAULT_PCT,
   SPLIT_MAX_PCT,
@@ -55,14 +58,9 @@ function renderRows(
   builds: readonly BuildInfo[],
   selectedPath: string | null,
 ): string {
-  if (builds.length === 0) {
-    return [
-      '<div class="empty-state">',
-      '<p>No Unity WebGL builds found in this directory.</p>',
-      '<p>Build into a subfolder here, or serve a Unity build directory directly.</p>',
-      '</div>',
-    ].join('')
-  }
+  // The listbox contains option rows only; empty-state content lives in
+  // the #build-empty sibling rendered by renderBuildsPage.
+  if (builds.length === 0) return ''
 
   return builds
     .map((build) => {
@@ -187,6 +185,20 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
   const selected = sortedBuilds[0] ?? null
   const activeId = selected ? rowIdForPath(selected.path) : null
   const countLabel = `${sortedBuilds.length} ${sortedBuilds.length === 1 ? 'build' : 'builds'}`
+  const hasBuilds = sortedBuilds.length > 0
+  const emptyContent = hasBuilds
+    ? ''
+    : `<p>${escapeHtml(EMPTY_STATE_COPY.noBuilds)}</p><p>${escapeHtml(EMPTY_STATE_COPY.noBuildsGuidance)}</p>`
+
+  // SSR and the client share the pure derivation so the initial paint and
+  // the first client sync always agree: Connecting with is-connecting.
+  const initialFreshness = presentFreshness({
+    connection: 'connecting',
+    refreshing: false,
+    buildsFailed: false,
+    serverFailed: false,
+    updated: false,
+  })
 
   const initialState: InitialUiState = {
     targetDir: options.targetDir,
@@ -211,7 +223,7 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<header class="toolbar">',
     '<div class="toolbar-group">',
     '<h1 class="toolbar-title">Unity WebGL Builds</h1>',
-    '<button id="refresh-btn" type="button" class="btn control">Refresh</button>',
+    `<button id="refresh-btn" type="button" class="btn control" title="${escapeHtml(REFRESH_IDLE_TITLE)}">Refresh</button>`,
     '</div>',
     '<div class="toolbar-controls">',
     '<select id="sort-select" class="select control" aria-label="Sort builds">',
@@ -227,9 +239,13 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<div class="pane-columns" aria-hidden="true">',
     '<span>Name</span><span>Compression</span><span class="col-size">Size</span>',
     '</div>',
-    `<div id="build-list" class="build-list" role="listbox" tabindex="0" aria-label="Unity WebGL builds"${activeId ? ` aria-activedescendant="${escapeHtml(activeId)}"` : ''}>`,
+    `<div id="build-list" class="build-list" role="listbox" tabindex="0" aria-label="Unity WebGL builds"${hasBuilds ? '' : ' hidden'}${activeId ? ` aria-activedescendant="${escapeHtml(activeId)}"` : ''}>`,
     renderRows(sortedBuilds, selected?.path ?? null),
     '</div>',
+    // The empty state is a sibling of the listbox: explanatory text and the
+    // Clear Filter control are never listbox children. `hidden` toggles the
+    // two states; the client rewrites this content for filter-empty cases.
+    `<div id="build-empty" class="empty-state" tabindex="-1"${hasBuilds ? ' hidden' : ''}>${emptyContent}</div>`,
     '</section>',
     `<div id="pane-splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize panes" aria-valuemin="${SPLIT_MIN_PCT}" aria-valuemax="${SPLIT_MAX_PCT}" aria-valuenow="${SPLIT_DEFAULT_PCT}" tabindex="0"></div>`,
     // Second boot embedding: once the splitter exists, synchronize its
@@ -245,7 +261,8 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '</div>',
     '<div class="status-right">',
     `<span id="status-url" class="status-url">${escapeHtml(options.server.localUrl)}</span>`,
-    '<span id="freshness-indicator" class="freshness is-watching" aria-live="polite"><span class="freshness-mark" aria-hidden="true"></span><span id="freshness-text">Watching</span></span>',
+    '<span class="status-cadence">Live via server events</span>',
+    `<span id="freshness-indicator" class="freshness ${initialFreshness.stateClass}" aria-live="polite" title="${escapeHtml(initialFreshness.reason)}"><span class="freshness-mark" aria-hidden="true"></span><span id="freshness-text"><span id="freshness-label">${escapeHtml(initialFreshness.label)}</span></span></span>`,
     '</div>',
     '</footer>',
     '</div>',
