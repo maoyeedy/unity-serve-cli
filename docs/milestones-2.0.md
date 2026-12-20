@@ -56,6 +56,8 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 - [x] Implement Unity empty state when no builds are found (centered 12px text, no error icon).
 - [x] Support responsive single-pane collapse on narrow viewports and pass all `frontend-design` review and accessibility gates.
 
+Implementation integration: squash-land each hardening worktree into `2.0` as one Conventional Commit per workstream and run the full gate after every landing. This integration is part of the pre-release work and must finish before the M6a/M6b boxes can be checked.
+
 ### M6a -- Layout, State & Runtime Hardening (Pre-release Gate)
 
 - [ ] **Layout:** Share one list-track definition between header and rows; allow flexible pane shrink/clamping; remove conflicting `vh`/`dvh` minima. At 1400, 1000, 780, 768, and 400 px there is no horizontal clipping, long names/paths/artifacts stay inside their panes, the desktop status bar remains visible, and narrow content remains vertically reachable.
@@ -81,12 +83,11 @@ Pre-release checkboxes:
 - [ ] Bump `package.json` to `2.0.0`, regenerate the lockfile if needed, and pass `bun run check` on integrated `2.0` and clean-checkout CI.
 - [ ] Review GitHub description/topics/homepage and verify the `NPM_TOKEN` secret plus provenance-enabled publish workflow.
 
-Release execution (external actions, only after every checkbox above is checked):
+Release execution (external actions, only after every pre-release checkbox in M6a, M6b, and M7 is checked):
 
-1. Squash-land each hardening worktree into `2.0` as one Conventional Commit per workstream, then push `2.0`.
-2. Open a pull request from `2.0` to `master` and squash-merge it after CI passes.
-3. Tag the merged `master` commit as `v2.0.0`, push the tag, and create the GitHub Release.
-4. Let the release workflow publish `unity-serve@2.0.0` with provenance, then verify the npm version, tarball contents, tag, and release.
+1. Push `2.0`, open a pull request to `master`, and squash-merge it after CI passes.
+2. Tag the merged `master` commit as `v2.0.0`, push the tag, and create the GitHub Release.
+3. Let the release workflow publish `unity-serve@2.0.0` with provenance, then verify the npm version, tarball contents, tag, and release.
 
 ## Toolchain notes
 
