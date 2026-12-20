@@ -193,6 +193,7 @@ export function createApp(
       const { watcher, release } = acquireWatcher()
       let flushing = false
       let pending = false
+      let flushScheduled = false
 
       const flushUpdates = async () => {
         if (flushing) {
@@ -213,12 +214,25 @@ export function createApp(
         }
       }
 
-      const unsubscribe = watcher.subscribe(() => {
-        void flushUpdates()
-      })
+      // Coalesce a synchronous burst of watcher events into one flush: the
+      // scheduled microtask runs after every listener call of this tick.
+      // Events that arrive during a running flush set `pending`, so the
+      // in-flight loop sends one trailing update instead of one per event.
+      const requestFlush = () => {
+        if (flushScheduled) return
+        flushScheduled = true
+        queueMicrotask(() => {
+          flushScheduled = false
+          void flushUpdates()
+        })
+      }
+
+      const unsubscribe = watcher.subscribe(requestFlush)
 
       try {
-        await sendBuilds()
+        // The initial frame goes through the same serialized flush loop, so
+        // an update can never overtake or interleave with it.
+        await flushUpdates()
         if (!aborted) {
           await closed
         }

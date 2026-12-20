@@ -37,6 +37,13 @@ export interface StartOptions {
   readonly stdout?: Output
   /** Opens the browser in place of the platform's own launcher. */
   readonly launch?: (url: string) => void
+  /**
+   * Called with the actual bound port the moment the socket starts
+   * listening, before the startup summary scan runs. The bound port can
+   * differ from the configured one when a busy port falls back to the next
+   * one or when port 0 binds an ephemeral port.
+   */
+  readonly onListening?: (port: number) => void
 }
 
 function isAddrInUse(err: unknown): boolean {
@@ -101,6 +108,7 @@ async function startBunServer(
   app: FetchApp,
   config: ServerConfig,
   stdout: { write(chunk: string): unknown },
+  onListening?: (port: number) => void,
 ): Promise<RunningServer> {
   let port = config.port
   let hostVerified = false
@@ -112,6 +120,7 @@ async function startBunServer(
         port,
       })
       const boundPort = bunServer.port ?? port
+      onListening?.(boundPort)
       return {
         port: boundPort,
         hostname: config.hostname,
@@ -141,6 +150,7 @@ async function startNodeServer(
   app: FetchApp,
   config: ServerConfig,
   stdout: { write(chunk: string): unknown },
+  onListening?: (port: number) => void,
 ): Promise<RunningServer> {
   const server = createAdaptorServer({ fetch: app.fetch }) as HttpServer
   server.keepAliveTimeout = 72000
@@ -151,6 +161,7 @@ async function startNodeServer(
       await listenNode(server, port, config.hostname)
       const addr = server.address()
       const boundPort = typeof addr === 'object' && addr ? addr.port : port
+      onListening?.(boundPort)
       return {
         port: boundPort,
         hostname: config.hostname,
@@ -378,8 +389,8 @@ export async function startServer(
   const stdout = options.stdout ?? process.stdout
   const running =
     getRuntimeKey() === 'bun'
-      ? await startBunServer(app, config, stdout)
-      : await startNodeServer(app, config, stdout)
+      ? await startBunServer(app, config, stdout, options.onListening)
+      : await startNodeServer(app, config, stdout, options.onListening)
 
   const color = options.color ?? supportsColor(stdout, process.env)
   const builds = await scanBuilds(config.targetDir)
@@ -393,4 +404,77 @@ export async function startServer(
     }
   }
   return running
+}
+
+export interface ShutdownOptions {
+  /** Closes the build watcher during shutdown. */
+  readonly watcher: { close(): void }
+  /** Closes the running server; it may reject or never settle. */
+  readonly running: { close(): Promise<void> }
+  /** Where the clean shutdown message goes. Defaults to process.stdout. */
+  readonly stdout?: Output
+  /** Where failure messages go. Defaults to process.stderr. */
+  readonly stderr?: Output
+  /** Exits the process. Defaults to process.exit. */
+  readonly exit?: (code: number) => void
+  /**
+   * Upper bound for a graceful shutdown in milliseconds before the process
+   * is forced out. Defaults to 5000.
+   */
+  readonly timeoutMs?: number
+}
+
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5000
+
+/**
+ * Builds the handler the CLI registers for SIGINT and SIGTERM. The first
+ * signal closes the watcher and the server and exits once shutdown
+ * finishes. A second signal forces the exit immediately, and so does the
+ * timeout when the server close never settles or rejects.
+ */
+export function createShutdownHandler(options: ShutdownOptions): () => void {
+  const stdout = options.stdout ?? process.stdout
+  const stderr = options.stderr ?? process.stderr
+  const exit = options.exit ?? ((code: number) => process.exit(code))
+  const timeoutMs = options.timeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS
+
+  let stopping = false
+  let forceExit: ReturnType<typeof setTimeout> | null = null
+
+  const cancelForceExit = () => {
+    if (forceExit) {
+      clearTimeout(forceExit)
+      forceExit = null
+    }
+  }
+
+  return () => {
+    if (stopping) {
+      // A second signal means the first shutdown is stuck.
+      cancelForceExit()
+      stderr.write(`${CLI_NAME}: forced exit\n`)
+      exit(1)
+      return
+    }
+    stopping = true
+    options.watcher.close()
+    forceExit = setTimeout(() => {
+      forceExit = null
+      stderr.write(`${CLI_NAME}: shutdown timed out, forcing exit\n`)
+      exit(1)
+    }, timeoutMs)
+    options.running.close().then(
+      () => {
+        cancelForceExit()
+        stdout.write('Server stopped.\n')
+        exit(0)
+      },
+      (err: unknown) => {
+        cancelForceExit()
+        const reason = err instanceof Error ? err.message : String(err)
+        stderr.write(`${CLI_NAME}: shutdown failed: ${reason}\n`)
+        exit(1)
+      },
+    )
+  }
 }

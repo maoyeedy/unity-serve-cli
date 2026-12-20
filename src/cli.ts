@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createApp } from './app.ts'
 import { CLI_NAME, CliError, parseCli } from './config.ts'
-import { startServer } from './server.ts'
+import { createShutdownHandler, startServer } from './server.ts'
 import { createBuildWatcher } from './watcher.ts'
 
 function reportError(err: unknown): void {
@@ -33,24 +33,20 @@ async function main(): Promise<void> {
   try {
     running = await startServer(app, command.config, {
       open: command.open,
+      // Report the actual bound port (fallback or ephemeral) to the app as
+      // soon as the socket listens, not after the startup scan finishes.
+      onListening: (port) => {
+        boundPort = port
+      },
     })
   } catch (err) {
     watcher.close()
     throw err
   }
-  boundPort = running.port
 
-  let stopping = false
+  const onSignal = createShutdownHandler({ watcher, running })
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(signal, () => {
-      if (stopping) return
-      stopping = true
-      watcher.close()
-      void running.close().then(() => {
-        console.log('Server stopped.')
-        process.exit(0)
-      })
-    })
+    process.on(signal, onSignal)
   }
 }
 
