@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import type { Context } from 'hono'
@@ -77,10 +77,51 @@ export async function serveStaticFile(
   }
 
   try {
-    let stats = await stat(file)
+    // Containment is decided on real paths so a symlink inside the root
+    // cannot point outside it, while a symlinked target root itself and
+    // symlinks staying inside stay allowed. realpath and stat are
+    // independent and run concurrently.
+    const [rootReal, fileReal, initialStats] = await Promise.all([
+      realpath(rootDir),
+      realpath(file),
+      stat(file),
+    ])
+    if (fileReal !== rootReal && !fileReal.startsWith(rootReal + sep)) {
+      throw new HTTPException(403, { message: 'Forbidden' })
+    }
+
+    let stats = initialStats
     if (stats.isDirectory()) {
+      if (!pathname.endsWith('/')) {
+        // Canonicalize directory URLs to a trailing slash, keeping the query
+        // string. The Location stays same-origin and the response carries no
+        // body or Unity headers. Leading slashes are collapsed so a request
+        // path like //host/ cannot produce a scheme-relative Location.
+        const url = new URL(c.req.url)
+        const canonicalPath = url.pathname.replace(/^\/+/, '/')
+        return new Response(null, {
+          status: 301,
+          headers: { location: `${canonicalPath}/${url.search}` },
+        })
+      }
       file = join(file, 'index.html')
-      stats = await stat(file)
+      // The index file can itself be a symlink; re-check containment on
+      // its real path before serving it.
+      const [indexReal, indexStats] = await Promise.all([
+        realpath(file),
+        stat(file),
+      ])
+      if (indexReal !== rootReal && !indexReal.startsWith(rootReal + sep)) {
+        throw new HTTPException(403, { message: 'Forbidden' })
+      }
+      if (indexStats.isDirectory()) {
+        // index.html resolved to a directory, directly or through a
+        // symlink; there is no file to serve.
+        throw new HTTPException(404, {
+          message: `Route ${method}:${pathname} not found`,
+        })
+      }
+      stats = indexStats
     }
 
     const mtimeMs = stats.mtime.getTime()
