@@ -1,6 +1,6 @@
 # unity-serve 2.0 Milestones
 
-This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `master` until all milestones are complete and verified.
+This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `master` until every pre-release checkbox below is complete and verified. External release execution is listed separately and happens only after that gate.
 
 ## Architecture & Locked Decisions
 
@@ -9,13 +9,15 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 - **Toolchain:** Bun (`bun test`, `bun build` single-file ESM CLI to `dist/cli.js` with `#!/usr/bin/env node`), TypeScript (`"module": "Preserve"`, `"moduleResolution": "bundler"`), built-in `bun check`/`bun lint`/`bun fmt` gates, `@hono/cli`.
 - **Static Engine:** Custom Hono handler over `node:fs` preserving exact Unity WebGL headers (`200/206/304` `Content-Encoding`, `unityContentType`, `COOP`/`COEP`/`CORP` on HTML/JS only, `Range`/weak `ETag`/`304`, ignoring `cache-control: no-cache` when `if-none-match` or `if-modified-since` is present per Unity 7000.0, path traversal guard).
 - **Live Updates:** `GET /__api/events` via Hono `streamSSE` (`hono/streaming`) backed by debounced `fs.watch`.
-- **Frontend:** Vanilla TypeScript + CSS bundled inline into the CLI (100% offline, zero external CDNs), strictly following the `frontend-design` Unity Editor Dark preset (`references/unity.md` Dark theme only; no light theme toggle).
+- **Frontend:** Vanilla TypeScript + CSS bundled inline into the CLI (100% offline, zero external CDNs), strictly following the `frontend-design` Unity Editor Dark preset (`references/unity.md` Dark theme only). Unity Dark is the only supported theme and there is no theme toggle; `?theme=unity-dark|minimal|unity-light` remains a local prototyping hook.
+- **Syntax Highlighting:** No highlighting dependency in 2.0. The UI has no source-code, JSON, or log viewer. Reconsider only when a code-display surface exists, and then bundle it offline under the same byte budgets.
+- **Performance Gates:** Deterministic operation-count, regression, and byte-budget checks belong in `bun run check`; wall-clock benchmarks are informational and never release gates.
 
 ## Backend Milestones
 
 ### M1 -- Toolchain & Hono v5 Skeleton (Done)
 
-- [x] Configure `tsconfig.json` (`"module": "esnext"`, `"moduleResolution": "bundler"`, strict TypeScript) and `bunfig.toml` (built-in `bun check`, `bun lint`, `bun fmt` gates).
+- [x] Configure `tsconfig.json` (`"module": "Preserve"`, `"moduleResolution": "bundler"`, strict TypeScript) and `bunfig.toml` (built-in `bun check`, `bun lint`, `bun fmt` gates).
 - [x] Set up `bun test` and `bun build` to output a single-file ESM CLI at `dist/cli.js` with `#!/usr/bin/env node`.
 - [x] Replace monolithic `index.js` and `homepage.js` with modular `src/` files: `cli.ts`, `config.ts`, `headers.ts`, `static.ts`, `scanner.ts`, `watcher.ts`, `app.ts`, `server.ts`.
 - [x] Implement dual runtime entry (`Bun.serve` when running on Bun, `@hono/node-server` when running on Node) with `EADDRINUSE` port auto-increment and clean `SIGINT`/`SIGTERM` shutdown.
@@ -54,12 +56,37 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 - [x] Implement Unity empty state when no builds are found (centered 12px text, no error icon).
 - [x] Support responsive single-pane collapse on narrow viewports and pass all `frontend-design` review and accessibility gates.
 
+### M6a -- Layout, State & Runtime Hardening (Pre-release Gate)
+
+- [ ] **Layout:** Share one list-track definition between header and rows; allow flexible pane shrink/clamping; remove conflicting `vh`/`dvh` minima. At 1400, 1000, 780, 768, and 400 px there is no horizontal clipping, long names/paths/artifacts stay inside their panes, the desktop status bar remains visible, and narrow content remains vertically reachable.
+- [ ] **Splitter:** Apply a saved split before first paint; clamp drag, keyboard, and resize behavior to the available pixel width; keep `aria-valuenow` equal to the effective rendered split; preserve pointer, touch, arrows, Home/End, and double-click reset behavior.
+- [ ] **State:** Format timestamps in explicit UTC on both SSR and client; SSE/refresh preserves selection, keyboard focus target, section state, inspector scroll, and copy feedback; root-build payload changes cannot leave stale UI; register section listeners once.
+- [ ] **Keyboard & Offline:** Verify list/splitter keyboard operation and zero external requests. Do not add a syntax-highlighting dependency because this UI has no code-display surface.
+- [ ] **Static & Runtime:** Canonicalize directory URLs with a trailing slash; reject symlink escapes while allowing a symlinked target root; pin range, multi-range, and empty-file behavior; report the bound port as soon as listening starts; coalesce SSE bursts; bound shutdown so it cannot hang indefinitely and a second signal forces exit.
+- [ ] **Scanner & Watcher:** Traverse each build tree once for size/mtime/artifacts; exclude ignored, hidden, and symlinked entries consistently; keep healthy builds when one subdirectory is inaccessible; test debounce with an injected scheduler rather than sleeps.
+- [ ] **Generated Output:** Prevent inline client JavaScript from terminating its script element; regenerate `src/ui/assets.generated.ts` only through `scripts/build-ui.ts` and retain the CI drift check.
+
+### M6b -- Deterministic Performance Guards (Pre-release Gate)
+
+- [ ] Add a counting-filesystem test proving one build-tree traversal and an exact operation budget on a fixed fixture; no wall-clock assertions.
+- [ ] Enforce UTF-8 byte budgets during the build: client JavaScript <= 32 KiB, layout CSS <= 16 KiB, each theme <= 8 KiB, generated assets <= 64 KiB, and the minified Node CLI <= 192 KiB (1 KiB = 1024 bytes).
+- [ ] Keep `bun run check` as the single local gate and retain clean-checkout CI plus `git diff --exit-code` for stale generated artifacts. Record any live throughput measurement as informational only.
+
 ### M7 -- Docs, Repo Settings & 2.0 Release (Final Step)
 
-- [ ] Update `README.md` and `CLAUDE.md` to reflect the completed 2.0 architecture, CLI flags, env vars, and UI.
-- [ ] Capture a fresh 2.0 screenshot to `Assets/Screenshot.png`.
-- [ ] Bump `package.json` version to `2.0.0` and pass the full verification gate (`bun run check`).
-- [ ] Merge `2.0` into `master`, review/update GitHub repository settings (description, topics, homepage), create and push tag `v2.0.0`, create the GitHub Release, and publish/verify `unity-serve@2.0.0` on npm.
+Pre-release checkboxes:
+
+- [ ] Update `README.md` and `CLAUDE.md` to reflect the completed 2.0 architecture, CLI flags, env vars, UI, verification, and release flow.
+- [ ] Capture a fresh integrated 2.0 screenshot to `Assets/Screenshot.png`.
+- [ ] Bump `package.json` to `2.0.0`, regenerate the lockfile if needed, and pass `bun run check` on integrated `2.0` and clean-checkout CI.
+- [ ] Review GitHub description/topics/homepage and verify the `NPM_TOKEN` secret plus provenance-enabled publish workflow.
+
+Release execution (external actions, only after every checkbox above is checked):
+
+1. Squash-land each hardening worktree into `2.0` as one Conventional Commit per workstream, then push `2.0`.
+2. Open a pull request from `2.0` to `master` and squash-merge it after CI passes.
+3. Tag the merged `master` commit as `v2.0.0`, push the tag, and create the GitHub Release.
+4. Let the release workflow publish `unity-serve@2.0.0` with provenance, then verify the npm version, tarball contents, tag, and release.
 
 ## Toolchain notes
 
@@ -69,3 +96,5 @@ Dated facts probed on the main machine; version-specific findings live here, not
 - 2026-12-19: `@types/bun` 1.5.0 matches runtime Bun 1.5.0; pinned exact in `package.json` (`bun pm view @types/bun version` lists the registry latest).
 - 2026-12-19: `bun run build` regenerates `src/ui/assets.generated.ts`; under Bun 1.5.0 the minified `CLIENT_JS` differed from the previously committed blob (stale artifact). Regenerated and committed; both workflows now fail on drift via `git diff --exit-code` after `bun run check`.
 - 2026-12-19: `bun lint` default rules flag `no-useless-assignment` where Biome's recommended preset stayed silent (two findings in `src/ui/client.ts`, fixed the same day).
+- 2026-12-20: Baseline `bun run check` passed 132 tests; measured 13,530 bytes of client JavaScript, 10,655 bytes of layout CSS, 30,112 bytes of generated assets, and 108,567 bytes of minified CLI. `hono snapshot --status-only` is unsuitable while `/__api/events` is infinite; use finite `routes`/`request`/`batch` probes and browser checks for SSE.
+- 2026-12-20: GitHub Docs confirm Actions secret references are case-insensitive; the repository has `NPM_TOKEN`. Current npm/GitHub documentation supports `id-token: write`, `contents: read`, and `npm publish --provenance --access public` on a GitHub-hosted runner.
