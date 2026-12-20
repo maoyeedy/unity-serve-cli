@@ -3,6 +3,7 @@ import {
   BOOT_JS,
   CLIENT_JS,
   DEFAULT_THEME,
+  FONT_CSS,
   LAYOUT_CSS,
   THEME_CSS,
   type ThemeName,
@@ -89,10 +90,14 @@ function renderFieldRow(
 }
 
 function renderSection(id: string, title: string, bodyHtml: string): string {
+  const bodyAttributes =
+    id === 'artifacts'
+      ? ' tabindex="0" role="region" aria-label="Artifacts"'
+      : ''
   return [
     `<details class="inspector-section" data-section="${escapeHtml(id)}" open>`,
     `<summary><span class="foldout-arrow" aria-hidden="true"><svg viewBox="0 0 8 8" width="8" height="8"><polygon points="2,1 7,4 2,7" fill="currentColor"/></svg></span>${escapeHtml(title)}</summary>`,
-    `<div class="section-body">${bodyHtml}</div>`,
+    `<div class="section-body"${bodyAttributes}>${bodyHtml}</div>`,
     '</details>',
   ].join('')
 }
@@ -102,7 +107,10 @@ function renderInspector(
   server: ServerInfoPayload,
 ): string {
   if (!selected) {
-    return '<div class="empty-state"><p>Select a build to inspect its artifacts and headers.</p></div>'
+    return [
+      '<div class="inspector-header"><div class="inspector-title-group"><h2 class="inspector-title">Inspector</h2></div></div>',
+      '<div class="empty-state"><p>Select a build to inspect its artifacts and headers.</p></div>',
+    ].join('')
   }
 
   const warningsHtml =
@@ -117,7 +125,7 @@ function renderInspector(
 
   const infoHtml = [
     renderFieldRow('Name', selected.name),
-    renderFieldRow('Path', selected.path, 'mono'),
+    renderFieldRow('Path', selected.path),
     renderFieldRow('Compression', selected.compressionType),
     renderFieldRow('Total Size', formatBytes(selected.size), 'tabular'),
     renderFieldRow(
@@ -141,7 +149,7 @@ function renderInspector(
           selected.artifacts
             .map(
               (a) =>
-                `<tr><td class="mono">${escapeHtml(a.name)}</td><td>${escapeHtml(a.kind)}</td><td>${escapeHtml(a.encoding ?? 'none')}</td><td class="num">${escapeHtml(formatBytes(a.size))}</td></tr>`,
+                `<tr><td>${escapeHtml(a.name)}</td><td>${escapeHtml(a.kind)}</td><td>${escapeHtml(a.encoding ?? 'none')}</td><td class="num">${escapeHtml(formatBytes(a.size))}</td></tr>`,
             )
             .join(''),
           '</tbody></table>',
@@ -155,8 +163,8 @@ function renderInspector(
         : 'Disabled (--no-mt)',
     ),
     renderFieldRow('CORS', server.enableCORS ? 'Enabled (*)' : 'Disabled'),
-    renderFieldRow('Cache-Control', 'public, max-age=0, immutable', 'mono'),
-    renderFieldRow('Content-Encoding', encodingSummary(selected), 'mono'),
+    renderFieldRow('Cache-Control', 'public, max-age=0, immutable'),
+    renderFieldRow('Content-Encoding', encodingSummary(selected)),
   ].join('')
 
   const actionsHtml = [
@@ -169,7 +177,7 @@ function renderInspector(
 
   return [
     '<div class="inspector-header">',
-    `<div class="inspector-title-group"><h2 class="inspector-title">${escapeHtml(selected.name)}</h2><p class="inspector-subtitle">${escapeHtml(selected.path)}</p></div>`,
+    `<div class="inspector-title-group"><h2 class="inspector-title">${escapeHtml(selected.name)}</h2></div>`,
     '</div>',
     warningsHtml,
     renderSection('info', 'Build Info', infoHtml),
@@ -215,14 +223,16 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<link rel="icon" href="data:,">',
     '<title>Unity WebGL Builds</title>',
-    `<style>${THEME_CSS[theme]}\n${LAYOUT_CSS}</style>`,
+    `<style>${FONT_CSS}\n${THEME_CSS[theme]}\n${LAYOUT_CSS}</style>`,
     `<script>${escapeInlineScript(BOOT_JS)}</script>`,
     '</head>',
     '<body>',
     '<div class="app-shell">',
+    '<header class="window-tabs">',
+    '<div class="window-tab is-active"><h1 class="window-tab-title">Build Browser</h1></div>',
+    '</header>',
     '<header class="toolbar">',
     '<div class="toolbar-group">',
-    '<h1 class="toolbar-title">Unity WebGL Builds</h1>',
     `<button id="refresh-btn" type="button" class="btn control" title="${escapeHtml(REFRESH_IDLE_TITLE)}">Refresh</button>`,
     '</div>',
     '<div class="toolbar-controls">',
@@ -236,6 +246,7 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '</header>',
     '<main class="workspace">',
     '<section class="builds-pane" aria-label="Builds">',
+    '<div class="pane-titlebar">Builds</div>',
     '<div class="pane-columns" aria-hidden="true">',
     '<span>Name</span><span>Compression</span><span class="col-size">Size</span>',
     '</div>',

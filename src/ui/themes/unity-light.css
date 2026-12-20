@@ -1,9 +1,8 @@
 :root {
   --font-sans: Inter, Verdana, system-ui, -apple-system, sans-serif;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
 
   --bg-window: #c8c8c8;
+  --bg-tab: #b6b6b6;
   --border-window: #525252;
   --bg-pane: #a5a5a5;
   --bg-toolbar: #cbcbcb;

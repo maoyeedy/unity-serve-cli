@@ -1,9 +1,8 @@
 :root {
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
 
   --bg-window: #f6f6f6;
+  --bg-tab: #e5e7eb;
   --border-window: #888888;
   --bg-pane: #ffffff;
   --bg-toolbar: #f2f2f2;

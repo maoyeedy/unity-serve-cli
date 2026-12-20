@@ -502,6 +502,32 @@ describe('renderBuildsPage interaction hardening markup', () => {
     expect(html).toContain('No Unity WebGL builds found in this directory.')
   })
 
+  test('Unity chrome is present without mono or duplicate inspector subtitles', () => {
+    const html = renderPage([pageBuild])
+    expect(html).toContain('<header class="window-tabs">')
+    expect(html).toContain('<div class="pane-titlebar">')
+    expect(html).toContain('aria-selected="true"')
+    expect(html).not.toContain('toolbar-title')
+    expect(html).not.toContain('inspector-subtitle')
+    expect(html).not.toContain('class="mono"')
+  })
+
+  test('the artifact scroll region is focusable and accessibly named', () => {
+    const html = renderPage([pageBuild])
+    expect(html).toContain(
+      '<div class="section-body" tabindex="0" role="region" aria-label="Artifacts">',
+    )
+  })
+
+  test('an empty inspector retains its titlebar and guidance', () => {
+    const html = renderPage([])
+    expect(html).toContain('class="inspector-header"')
+    expect(html).toContain('class="inspector-title"')
+    expect(html).toContain(
+      'Select a build to inspect its artifacts and headers.',
+    )
+  })
+
   test('refresh button exposes the idle title for the client gate', () => {
     const html = renderPage([pageBuild])
     const button = tagAttributes(html, 'refresh-btn')

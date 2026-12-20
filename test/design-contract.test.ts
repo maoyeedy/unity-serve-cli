@@ -187,9 +187,9 @@ interface Pair {
   bg: string
 }
 
-// Spec-literal pair inventory: 28 text pairs and 35 graphic pairs per
-// theme (189 rows total), covering rest, hover, pressed, focus, selected,
-// helpbox-composite, and status pairs.
+// Spec-literal pair inventory: 28 text pairs and 17 graphic pairs per
+// theme (135 rows total), covering rest, hover, pressed, focus, selected,
+// helpbox-composite, status, and required focus/state graphics.
 const TEXT_PAIRS: readonly Pair[] = [
   { name: 'textDefault on bgWindow', fg: 'text-default', bg: 'bg-window' },
   { name: 'textDefault on bgPane', fg: 'text-default', bg: 'bg-pane' },
@@ -241,55 +241,11 @@ const TEXT_PAIRS: readonly Pair[] = [
   { name: 'textError on bgToolbar', fg: 'text-error', bg: 'bg-toolbar' },
 ]
 
-// Selection rail pairs stay in TEXT_PAIRS: their 4.5:1 checks are stronger
-// than the 3:1 graphic floor, so they are not double-counted here.
+// Structural and rest/hover control hairlines are supplemental texture:
+// visible labels/content and context identify the controls (W3C WCAG 2.2
+// Understanding 1.4.11, Boundaries and Hover states). Focus, helpbox, scroll,
+// foldout, and required state marks keep the unrounded 3:1 floor.
 const GRAPHIC_PAIRS: readonly Pair[] = [
-  { name: 'borderWindow on bgWindow', fg: 'border-window', bg: 'bg-window' },
-  { name: 'borderWindow on bgPane', fg: 'border-window', bg: 'bg-pane' },
-  {
-    name: 'borderToolbar on bgToolbar',
-    fg: 'border-toolbar',
-    bg: 'bg-toolbar',
-  },
-  { name: 'borderToolbar on bgPane', fg: 'border-toolbar', bg: 'bg-pane' },
-  {
-    name: 'borderTitlebar on bgTitlebar',
-    fg: 'border-titlebar',
-    bg: 'bg-titlebar',
-  },
-  {
-    name: 'borderTitlebar on bgTitlebarHover',
-    fg: 'border-titlebar',
-    bg: 'bg-titlebar-hover',
-  },
-  { name: 'borderTitlebar on bgPane', fg: 'border-titlebar', bg: 'bg-pane' },
-  { name: 'borderBtn on bgBtn', fg: 'border-btn', bg: 'bg-btn' },
-  { name: 'borderBtn on bgBtnHover', fg: 'border-btn', bg: 'bg-btn-hover' },
-  {
-    name: 'borderBtn on bgBtnPressed',
-    fg: 'border-btn',
-    bg: 'bg-btn-pressed',
-  },
-  { name: 'borderBtn on bgToolbar', fg: 'border-btn', bg: 'bg-toolbar' },
-  { name: 'borderBtn on bgPane', fg: 'border-btn', bg: 'bg-pane' },
-  { name: 'borderInput on bgInput', fg: 'border-input', bg: 'bg-input' },
-  { name: 'borderInput on bgDropdown', fg: 'border-input', bg: 'bg-dropdown' },
-  { name: 'borderInput on bgToolbar', fg: 'border-input', bg: 'bg-toolbar' },
-  {
-    name: 'borderInputHover on bgInput',
-    fg: 'border-input-hover',
-    bg: 'bg-input',
-  },
-  {
-    name: 'borderInputHover on bgDropdown',
-    fg: 'border-input-hover',
-    bg: 'bg-dropdown',
-  },
-  {
-    name: 'borderInputHover on bgToolbar',
-    fg: 'border-input-hover',
-    bg: 'bg-toolbar',
-  },
   {
     name: 'borderInputFocus on bgInput',
     fg: 'border-input-focus',
@@ -353,11 +309,24 @@ const GRAPHIC_PAIRS: readonly Pair[] = [
   { name: 'iconOk on bgPane', fg: 'icon-ok', bg: 'bg-pane' },
 ]
 
+const UNITY_DARK_TEXTURE_TOKENS = {
+  '--border-window': '#242424',
+  '--border-toolbar': '#232323',
+  '--border-titlebar': '#1a1a1a',
+} as const
+
 describe('design contract', () => {
-  test('inventory covers 28 text and 35 graphic pairs per theme (189 rows)', () => {
+  test('inventory covers 28 text and 17 graphic pairs per theme (135 rows)', () => {
     expect(TEXT_PAIRS.length).toBe(28)
-    expect(GRAPHIC_PAIRS.length).toBe(35)
-    expect((TEXT_PAIRS.length + GRAPHIC_PAIRS.length) * THEMES.length).toBe(189)
+    expect(GRAPHIC_PAIRS.length).toBe(17)
+    expect((TEXT_PAIRS.length + GRAPHIC_PAIRS.length) * THEMES.length).toBe(135)
+  })
+
+  test('Unity Dark structural hairlines use the preset literals', () => {
+    const tokens = parseTokens(themeCss['unity-dark'])
+    for (const [token, value] of Object.entries(UNITY_DARK_TEXTURE_TOKENS)) {
+      expect(tokens[token], token).toBe(value)
+    }
   })
 
   for (const theme of THEMES) {
@@ -378,7 +347,7 @@ describe('design contract', () => {
         expect(failures).toEqual([])
       })
 
-      test('35 graphic pairs meet the unrounded 3:1 floor', () => {
+      test('17 focus and required-state graphic pairs meet the unrounded 3:1 floor', () => {
         const failures: string[] = []
         for (const pair of GRAPHIC_PAIRS) {
           const ratio = contrast(
@@ -411,7 +380,7 @@ describe('design contract', () => {
       for (const theme of THEMES) {
         const tokens = parseTokens(themeCss[theme])
         for (const token of Object.keys(tokens)) {
-          if (token.startsWith('--font-') || nonColor.has(token)) continue
+          if (nonColor.has(token)) continue
           expect(pins[theme][token], `${theme} ${token} pinned`).toBeDefined()
         }
       }
@@ -461,17 +430,57 @@ describe('design contract', () => {
   })
 
   describe('layout hooks', () => {
-    test('build rows carry an always-present absolute 2px selection rail', () => {
-      expect(layoutCss).toMatch(/\.build-row\s*\{[^}]*position:\s*relative/)
-      const rail = /\.build-row::before\s*\{([^}]*)\}/.exec(layoutCss)
-      expect(rail).not.toBeNull()
-      const body = rail?.[1] ?? ''
-      expect(body).toContain('position: absolute')
-      expect(body).toContain('width: 2px')
-      expect(body).toContain('background: transparent')
-      expect(body).toContain('pointer-events: none')
+    test('selection uses stable fill and name underline without a rail', () => {
+      expect(layoutCss).not.toMatch(/\.build-row::before/)
       expect(layoutCss).toMatch(
-        /\.build-row\.is-selected::before\s*\{[^}]*background:\s*currentColor/,
+        /\.build-row\.is-selected\s*\{[^}]*background:\s*var\(--sel-unfocused\)/,
+      )
+      expect(layoutCss).toMatch(
+        /\.builds-pane:focus-within \.build-row\.is-selected\s*\{[^}]*background:\s*var\(--sel-focused\)/,
+      )
+      expect(layoutCss).toMatch(
+        /\.build-row\.is-selected \.build-name\s*\{[^}]*text-decoration:\s*underline/,
+      )
+      expect(layoutCss).toMatch(
+        /\.build-row\s*\{[^}]*height:\s*24px;[^}]*min-height:\s*24px/,
+      )
+    })
+
+    test('Unity window chrome uses a compact tab strip and pane titlebars', () => {
+      expect(layoutCss).toMatch(
+        /\.window-tabs\s*\{[^}]*background:\s*var\(--bg-tab\)/,
+      )
+      expect(layoutCss).toMatch(
+        /\.window-tab\.is-active\s*\{[^}]*background:\s*var\(--bg-toolbar\)/,
+      )
+      expect(layoutCss).toMatch(
+        /\.pane-titlebar\s*\{[^}]*background:\s*var\(--bg-titlebar\)/,
+      )
+      expect(layoutCss).toMatch(/\.toolbar\s*\{[^}]*min-height:\s*28px/)
+      expect(layoutCss).not.toContain('.toolbar-title')
+    })
+
+    test('typography stays in the 12px sans scale without mono or heavy labels', () => {
+      for (const theme of THEMES) {
+        expect(parseTokens(themeCss[theme])['--font-mono']).toBeUndefined()
+      }
+      expect(layoutCss).not.toContain('var(--font-mono)')
+      expect(layoutCss).not.toMatch(/font-size:\s*14px/)
+      expect(layoutCss).not.toMatch(/font-weight:\s*(500|700)/)
+      expect(layoutCss).toMatch(/\.build-name\s*\{[^}]*font-weight:\s*400/)
+      expect(layoutCss).toMatch(/\.pane-columns\s*\{[^}]*font-weight:\s*400/)
+    })
+
+    test('mobile artifact tables scroll inside their section without crushed columns', () => {
+      const mobile =
+        /@media \(max-width: 768px\)([\s\S]*)$/.exec(layoutCss)?.[1] ?? ''
+      expect(mobile).toMatch(/\.section-body\s*\{[^}]*overflow-x:\s*auto/)
+      expect(mobile).toMatch(/\.artifact-table\s*\{[^}]*min-width:\s*600px/)
+      expect(layoutCss).toMatch(
+        /\.section-body:focus-visible\s*\{[^}]*outline-offset:\s*-2px/,
+      )
+      expect(mobile).toMatch(
+        /\.artifact-table th:nth-child\(2\)[\s\S]*?white-space:\s*nowrap/,
       )
     })
 

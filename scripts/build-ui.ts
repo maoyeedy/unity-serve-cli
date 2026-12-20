@@ -19,6 +19,7 @@ const BUDGETS = {
   bootJs: 4 * 1024,
   layoutCss: 16 * 1024,
   themeCss: 8 * 1024,
+  fontCss: 24 * 1024,
   generatedAssets: 64 * 1024,
 } as const
 
@@ -141,6 +142,7 @@ async function main(): Promise<void> {
   for (const [theme, bytes] of themeBytes) {
     checkBudget(`theme ${theme}`, bytes, BUDGETS.themeCss)
   }
+  checkBudget('font CSS', utf8Bytes(fontCss), BUDGETS.fontCss)
   checkBudget('generated assets', utf8Bytes(generated), BUDGETS.generatedAssets)
 
   await writeFile(

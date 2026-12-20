@@ -90,6 +90,12 @@ describe('offline Inter font contract', () => {
     expect(pkg.files).toContain('FONT-LICENSE.txt')
   })
 
+  test('font CSS stays within its independent 24 KiB byte budget', () => {
+    expect(new TextEncoder().encode(FONT_CSS).length).toBeLessThanOrEqual(
+      24 * 1024,
+    )
+  })
+
   test('generated assets stay within the 64 KiB byte budget', () => {
     const assets = readFileSync(join(ROOT, 'src', 'ui', 'assets.generated.ts'))
     expect(assets.length).toBeLessThanOrEqual(64 * 1024)

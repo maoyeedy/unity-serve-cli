@@ -408,6 +408,11 @@ function init(): void {
     details.append(summary)
 
     const body = el('div', 'section-body')
+    if (id === 'artifacts') {
+      body.tabIndex = 0
+      body.setAttribute('role', 'region')
+      body.setAttribute('aria-label', 'Artifacts')
+    }
     body.append(bodyContent)
     details.append(body)
     return details
@@ -433,6 +438,10 @@ function init(): void {
     if (!active || !inspectorPane.contains(active)) return null
     const action = active.closest('[data-action]')?.getAttribute('data-action')
     if (action) return `action:${action}`
+    const region = active.closest<HTMLElement>('.section-body[role="region"]')
+    const regionId =
+      region?.closest<HTMLElement>('.inspector-section')?.dataset.section
+    if (regionId) return `region:${regionId}`
     const section = active.closest<HTMLElement>('.inspector-section')
     const id = section?.dataset.section
     if (id) return `section:${id}`
@@ -447,6 +456,10 @@ function init(): void {
     let target: Element | null = null
     if (kind === 'action') {
       target = inspectorPane.querySelector(`[data-action="${id}"]`)
+    } else if (kind === 'region') {
+      target = inspectorPane.querySelector(
+        `.inspector-section[data-section="${id}"] .section-body[role="region"]`,
+      )
     } else if (kind === 'section') {
       target = inspectorPane.querySelector(
         `.inspector-section[data-section="${id}"] summary`,
@@ -481,6 +494,10 @@ function init(): void {
     state.lastRenderedInspectorKey = key
 
     if (!selected) {
+      const header = el('div', 'inspector-header')
+      const titleGroup = el('div', 'inspector-title-group')
+      titleGroup.append(el('h2', 'inspector-title', 'Inspector'))
+      header.append(titleGroup)
       const empty = el('div', 'empty-state')
       empty.append(
         el(
@@ -489,7 +506,7 @@ function init(): void {
           'Select a build to inspect its artifacts and headers.',
         ),
       )
-      inspectorPane.replaceChildren(empty)
+      inspectorPane.replaceChildren(header, empty)
       return
     }
 
@@ -498,7 +515,6 @@ function init(): void {
     const header = el('div', 'inspector-header')
     const titleGroup = el('div', 'inspector-title-group')
     titleGroup.append(el('h2', 'inspector-title', selected.name))
-    titleGroup.append(el('p', 'inspector-subtitle', selected.path))
     header.append(titleGroup)
     fragment.append(header)
 
@@ -521,7 +537,7 @@ function init(): void {
 
     const infoBody = el('div')
     infoBody.append(createFieldRow('Name', selected.name))
-    infoBody.append(createFieldRow('Path', selected.path, 'mono'))
+    infoBody.append(createFieldRow('Path', selected.path))
     infoBody.append(createFieldRow('Compression', selected.compressionType))
     infoBody.append(
       createFieldRow('Total Size', formatBytes(selected.size), 'tabular'),
@@ -561,7 +577,7 @@ function init(): void {
       for (const artifact of selected.artifacts) {
         const tr = el('tr')
         tr.append(
-          el('td', 'mono', artifact.name),
+          el('td', undefined, artifact.name),
           el('td', undefined, artifact.kind),
           el('td', undefined, artifact.encoding ?? 'none'),
           el('td', 'num', formatBytes(artifact.size)),
@@ -589,10 +605,10 @@ function init(): void {
       ),
     )
     headersBody.append(
-      createFieldRow('Cache-Control', 'public, max-age=0, immutable', 'mono'),
+      createFieldRow('Cache-Control', 'public, max-age=0, immutable'),
     )
     headersBody.append(
-      createFieldRow('Content-Encoding', encodingSummary(selected), 'mono'),
+      createFieldRow('Content-Encoding', encodingSummary(selected)),
     )
     fragment.append(createSection('headers', 'Server Headers', headersBody))
 
@@ -620,9 +636,16 @@ function init(): void {
 
     // Preserve inspector scroll and keyboard focus across re-renders.
     const scrollTop = inspectorPane.scrollTop
+    const regionScrollLeft =
+      inspectorPane.querySelector<HTMLElement>('.section-body[role="region"]')
+        ?.scrollLeft ?? 0
     const focusKey = captureInspectorFocus()
     inspectorPane.replaceChildren(fragment)
     inspectorPane.scrollTop = scrollTop
+    const nextRegion = inspectorPane.querySelector<HTMLElement>(
+      '.section-body[role="region"]',
+    )
+    if (nextRegion) nextRegion.scrollLeft = regionScrollLeft
     restoreInspectorFocus(focusKey)
     bindSectionToggles()
   }
