@@ -1,6 +1,6 @@
 {
   "name": "unity-serve",
-  "version": "1.2.2",
+  "version": "2.0.0",
   "description": "Server for Unity WebGL builds",
   "main": "dist/cli.js",
   "type": "module",

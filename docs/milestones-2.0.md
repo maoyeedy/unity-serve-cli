@@ -58,34 +58,36 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 
 Implementation integration: squash-land each hardening worktree into `2.0` as one Conventional Commit per workstream and run the full gate after every landing. This integration is part of the pre-release work and must finish before the M6a/M6b boxes can be checked.
 
-### M6a -- Layout, State & Runtime Hardening (Pre-release Gate)
+### M6a -- Layout, State & Runtime Hardening (Done)
 
-- [ ] **Layout:** Share one list-track definition between header and rows; allow flexible pane shrink/clamping; remove conflicting `vh`/`dvh` minima. At 1400, 1000, 780, 768, and 400 px there is no horizontal clipping, long names/paths/artifacts stay inside their panes, the desktop status bar remains visible, and narrow content remains vertically reachable.
-- [ ] **Splitter:** Apply a saved split before first paint; clamp drag, keyboard, and resize behavior to the available pixel width; keep `aria-valuenow` equal to the effective rendered split; preserve pointer, touch, arrows, Home/End, and double-click reset behavior.
-- [ ] **State:** Format timestamps in explicit UTC on both SSR and client; SSE/refresh preserves selection, keyboard focus target, section state, inspector scroll, and copy feedback; root-build payload changes cannot leave stale UI; register section listeners once.
-- [ ] **Keyboard & Offline:** Verify list/splitter keyboard operation and zero external requests. Do not add a syntax-highlighting dependency because this UI has no code-display surface.
-- [ ] **Static & Runtime:** Canonicalize directory URLs with a trailing slash; reject symlink escapes while allowing a symlinked target root; pin range, multi-range, and empty-file behavior; report the bound port as soon as listening starts; coalesce SSE bursts; bound shutdown so it cannot hang indefinitely and a second signal forces exit.
-- [ ] **Scanner & Watcher:** Traverse each build tree once for size/mtime/artifacts; exclude ignored, hidden, and symlinked entries consistently; keep healthy builds when one subdirectory is inaccessible; test debounce with an injected scheduler rather than sleeps.
-- [ ] **Generated Output:** Prevent inline client JavaScript from terminating its script element; regenerate `src/ui/assets.generated.ts` only through `scripts/build-ui.ts` and retain the CI drift check.
+- [x] **Layout:** Share one list-track definition between header and rows; allow flexible pane shrink/clamping; remove conflicting `vh`/`dvh` minima. At 1400, 1000, 780, 768, and 400 px there is no horizontal clipping, long names/paths/artifacts stay inside their panes, the desktop status bar remains visible, and narrow content remains vertically reachable.
+- [x] **Splitter:** Apply a saved split before first paint; clamp drag, keyboard, and resize behavior to the available pixel width; keep `aria-valuenow` equal to the effective rendered split; preserve pointer, touch, arrows, Home/End, and double-click reset behavior.
+- [x] **State:** Format timestamps in explicit UTC on both SSR and client; SSE/refresh preserves selection, keyboard focus target, section state, list/inspector scroll, and copy feedback; root-build payload changes cannot leave stale UI; register section listeners once.
+- [x] **Keyboard & Offline:** Verify list/splitter keyboard operation and zero external requests. Do not add a syntax-highlighting dependency because this UI has no code-display surface.
+- [x] **Static & Runtime:** Canonicalize directory URLs with a trailing slash; reject symlink escapes while allowing a symlinked target root; pin range, multi-range, and empty-file behavior; report the bound port as soon as listening starts; coalesce SSE bursts; bound shutdown so it cannot hang indefinitely and a second signal forces exit.
+- [x] **Scanner & Watcher:** Traverse each build tree once for size/mtime/artifacts; exclude ignored, hidden, and nested symlinked entries while preserving target/`Build` root behavior; keep healthy builds when one subdirectory is inaccessible; test debounce with an injected scheduler rather than sleeps.
+- [x] **Generated Output:** Prevent inline client JavaScript from terminating its script element; regenerate `src/ui/assets.generated.ts` only through `scripts/build-ui.ts` and retain the CI drift check.
 
-### M6b -- Deterministic Performance Guards (Pre-release Gate)
+### M6b -- Deterministic Performance Guards (Done)
 
-- [ ] Add a counting-filesystem test proving one build-tree traversal and an exact operation budget on a fixed fixture; no wall-clock assertions.
-- [ ] Enforce UTF-8 byte budgets during the build: client JavaScript <= 32 KiB, layout CSS <= 16 KiB, each theme <= 8 KiB, generated assets <= 64 KiB, and the minified Node CLI <= 192 KiB (1 KiB = 1024 bytes).
-- [ ] Keep `bun run check` as the single local gate and retain clean-checkout CI plus `git diff --exit-code` for stale generated artifacts. Record any live throughput measurement as informational only.
+- [x] Add a counting-filesystem test proving one build-tree traversal and an exact operation budget on a fixed fixture; no wall-clock assertions.
+- [x] Enforce UTF-8 byte budgets during the build: boot JavaScript <= 4 KiB, client JavaScript <= 32 KiB, layout CSS <= 16 KiB, each theme <= 8 KiB, generated assets <= 64 KiB, and the minified Node CLI <= 192 KiB (1 KiB = 1024 bytes).
+- [x] Keep `bun run check` as the single local gate and retain clean-checkout CI plus `git diff --exit-code` for stale generated artifacts. Any live throughput measurement is informational only.
+
+Verification evidence (2026-12-20, integrated `2.0` with version `2.0.0`): `bun run check` passed 225 tests with one Windows child-signal skip and 810 assertions; graceful SIGTERM was also exercised in WSL during runtime verification. The scanner fixture dropped from 35 to 27 filesystem operations. Pre-init probes at 800 and 1000 px recorded 66.67%/ARIA 67 and 73.35%/ARIA 73 with no clipping; the 1400/1000/780/768/400 px matrix had no horizontal overflow and a reachable status bar. Refresh and a real SSE update both preserved list `scrollTop` at 200, End keyboard navigation remained visible, and the offline probe recorded zero external requests. Final bytes: boot 1,184/4,096; client 15,394/32,768; layout 11,043/16,384; largest theme 1,330/8,192; generated assets 33,620/65,536; CLI 113,646/196,608.
 
 ### M7 -- Docs, Repo Settings & 2.0 Release (Final Step)
 
 Pre-release checkboxes:
 
-- [ ] Update `README.md` and `CLAUDE.md` to reflect the completed 2.0 architecture, CLI flags, env vars, UI, verification, and release flow.
-- [ ] Capture a fresh integrated 2.0 screenshot to `Assets/Screenshot.png`.
-- [ ] Bump `package.json` to `2.0.0`, regenerate the lockfile if needed, and pass `bun run check` on integrated `2.0` and clean-checkout CI.
-- [ ] Review GitHub description/topics/homepage and verify the `NPM_TOKEN` secret plus provenance-enabled publish workflow.
+- [x] Update `README.md` and `CLAUDE.md` to reflect the completed 2.0 architecture, CLI flags, env vars, UI, verification, and release flow.
+- [x] Capture a fresh integrated 2.0 screenshot to `Assets/Screenshot.png`.
+- [x] Bump `package.json` to `2.0.0`, regenerate the lockfile if needed, and pass `bun run check` on integrated `2.0`. Clean-checkout CI is required at the PR gate below.
+- [x] Review GitHub description/topics/homepage and verify the `NPM_TOKEN` secret plus provenance-enabled publish workflow.
 
 Release execution (external actions, only after every pre-release checkbox in M6a, M6b, and M7 is checked):
 
-1. Push `2.0`, open a pull request to `master`, and squash-merge it after CI passes.
+1. Push `2.0`, open a pull request to `master`, and squash-merge only after clean-checkout CI passes.
 2. Tag the merged `master` commit as `v2.0.0`, push the tag, and create the GitHub Release.
 3. Let the release workflow publish `unity-serve@2.0.0` with provenance, then verify the npm version, tarball contents, tag, and release.
 

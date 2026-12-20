@@ -33,7 +33,7 @@ Unity Serve 2.0 requires Node.js 22.12.0 or later, and it also runs on Bun: the 
 
 The UI is a two-pane build browser in the Unity Editor Dark theme. The builds pane offers search (`Ctrl+F`), sorting by name, modified time, or size, and keyboard navigation. The inspector pane shows collapsible Build Info, Artifacts, Server Headers, and Actions sections, with Launch Build and Copy URL actions and Unity HelpBox warnings. A status bar shows the target directory, build count, server address, and a freshness state (`Watching`, `Up to date`, or `Reconnecting`) driven by the `/__api/events` stream.
 
-The UI is fully offline: all JavaScript and CSS are bundled into the CLI, with no external requests. Unity Editor Dark is the only supported theme.
+The UI is fully offline: all JavaScript and CSS are bundled into the CLI, with no external requests. Unity Editor Dark is the only supported theme. The splitter preserves the requested position and clamps it before first paint, and timestamps use UTC. Live updates preserve selection, keyboard focus, section state, copy feedback, and list/inspector scroll position.
 
 ## CLI options
 
@@ -62,7 +62,7 @@ bun install --frozen-lockfile
 bun run check
 ```
 
-`bun run check` is the single verification gate: build, typecheck, lint, format check, tests, and a route listing.
+`bun run check` is the single verification gate: build with deterministic UI/CLI byte budgets, typecheck, lint, format check, tests, and a route listing.
 
 ## Release
 
