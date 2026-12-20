@@ -1,0 +1,55 @@
+:root {
+  --font-sans: Inter, Verdana, system-ui, -apple-system, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+
+  --bg-window: #c8c8c8;
+  --border-window: #939393;
+  --bg-pane: #a5a5a5;
+  --bg-toolbar: #cbcbcb;
+  --border-toolbar: #999999;
+  --bg-titlebar: #cbcbcb;
+  --bg-titlebar-hover: #d6d6d6;
+  --border-titlebar: #7f7f7f;
+  --bg-alt-row: #cacaca;
+
+  --bg-btn: #e4e4e4;
+  --bg-btn-hover: #ececec;
+  --bg-btn-pressed: #96c3fb;
+  --border-btn: #b2b2b2;
+  --text-btn: #090909;
+
+  --bg-input: #f0f0f0;
+  --bg-dropdown: #dfdfdf;
+  --border-input: #b7b7b7;
+  --border-input-hover: #6c6c6c;
+  --border-input-focus: #1d5087;
+
+  --sel-focused: #3a72b0;
+  --sel-focused-text: #ffffff;
+  --sel-unfocused: #aeaeae;
+  --sel-unfocused-text: #090909;
+  --row-hover: rgba(0, 0, 0, 0.063);
+
+  --text-default: #090909;
+  --text-label: #090909;
+  --text-muted: #2e2e2e;
+  --text-focused: #1d5087;
+  --text-error: #5a0000;
+  --text-warning: #333308;
+  --text-ok: #004d17;
+
+  --icon-gray: #555555;
+  --icon-error: #b10c0c;
+  --icon-warning: #c99700;
+  --icon-ok: #008126;
+
+  --bg-helpbox: rgba(235, 235, 235, 0.204);
+  --border-helpbox: #595959;
+  --text-helpbox: #161616;
+
+  --scroll-thumb: #9a9a9a;
+  --foldout-arrow: #686868;
+  --radius-control: 2px;
+  --control-height: 24px;
+}

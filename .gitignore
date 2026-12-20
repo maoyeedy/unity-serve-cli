@@ -1,5 +1,6 @@
 # Node.js dependencies
 node_modules/
+*.tsbuildinfo
 
 # npm/pnpm logs
 npm-debug.log*
@@ -25,4 +26,9 @@ pnpm-debug.log*
 .DS_Store
 
 Builds/*
+dist/
 repomix-output.xml
+upstreams/
+
+# Local reports and notes
+reports/
