@@ -1,4 +1,18 @@
-*.ts text eol=lf
-*.toml text eol=lf
-*.svelte text eol=lf
-*.css text eol=lf
+# Byte-stable text on every OS: LF in the repo and in every working tree.
+# Build steps embed source bytes into committed artifacts (compiled
+# Svelte/CSS/TS output, generated bundles) that CI drift-checks, so a CRLF
+# checkout on any machine must never be possible.
+* text=auto eol=lf
+
+# Binary assets: never normalize or convert.
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.zip binary
+*.gz binary
+*.unitypackage binary
+*.woff binary
+*.woff2 binary

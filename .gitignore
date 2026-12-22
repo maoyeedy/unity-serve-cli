@@ -33,3 +33,4 @@ repomix-output.xml
 
 # Local reports and notes
 docs/reports/
+*.local.md
