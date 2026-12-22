@@ -1,8 +1,26 @@
+# >>> farm common gitattributes -- source: unity-farm/scripts/templates/.gitattributes; synced by `bun scripts/sync.ts`; edit at the source, not here >>>
+# Canonical common .gitattributes for the unity-farm. Synced into the farm
+# root and every member clone as a marked block by `bun scripts/sync.ts`
+# (or `bun scripts/sync-gitfiles.ts` alone); new-member.ts installs the same
+# block. Edit here, never in the synced copies.
+
 # Byte-stable text on every OS: LF in the repo and in every working tree.
 # Build steps embed source bytes into committed artifacts (compiled
 # Svelte/CSS/TS output, generated bundles) that CI drift-checks, so a CRLF
 # checkout on any machine must never be possible.
 * text=auto eol=lf
+*.svelte text eol=lf
+*.css text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
 
 # Binary assets: never normalize or convert.
 *.png binary
@@ -16,3 +34,4 @@
 *.unitypackage binary
 *.woff binary
 *.woff2 binary
+# <<< farm common gitattributes <<<

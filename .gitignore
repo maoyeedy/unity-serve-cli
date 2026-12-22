@@ -1,20 +1,3 @@
-# Node.js dependencies
-node_modules/
-*.tsbuildinfo
-
-# npm/pnpm logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# Environment variables
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
 # Editor directories and files
 .vscode/
 .idea/
@@ -23,14 +6,43 @@ pnpm-debug.log*
 *.njsproj
 *.sln
 *.sw?
-.DS_Store
 
+# Serve-specific paths and env variants (common entries: synced block below)
 Builds/*
-dist/
 dist-ui-client/
 dist-ui-ssr/
 repomix-output.xml
+.env.development.local
+.env.test.local
+.env.production.local
 
 # Local reports and notes
 docs/reports/
+
+# >>> farm common gitignore -- source: unity-farm/scripts/templates/gitignore; synced by `bun scripts/sync.ts`; edit at the source, not here >>>
+# Canonical common .gitignore for the unity-farm. Synced into the farm root
+# and every member clone as a marked block by `bun scripts/sync.ts` (or
+# `bun scripts/sync-gitfiles.ts` alone). Named without the dot so it does
+# not act as an ignore file inside scripts/templates/. Edit here, never in
+# the synced copies.
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Test and tool output
+test-results/
+playwright-report/
+*.tsbuildinfo
+
+# Logs and OS noise
+*.log
+.DS_Store
+Thumbs.db
+
+# Environment and local-only files
+.env
+.env.local
 *.local.md
+# <<< farm common gitignore <<<
