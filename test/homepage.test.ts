@@ -31,6 +31,17 @@ function normalizeHtml(html: string): string {
   return html.replace(/<!--[\s\S]*?-->/g, '').replace(/ svelte-[a-z0-9]+/g, '')
 }
 
+/**
+ * Extracts the mounted app body (between the #app wrapper and the state
+ * island) so content assertions never match compiled bundle code inside
+ * the inline script blocks.
+ */
+function appBody(html: string): string {
+  const start = html.indexOf('<div id="app">')
+  const end = html.indexOf('<script id="unity-serve-state"')
+  return html.slice(start, end)
+}
+
 const TEST_SERVER: ServerInfoPayload = {
   name: 'unity-serve',
   version: '2.0.0',
@@ -145,7 +156,9 @@ describe('scanBuilds and generateHomepage', () => {
         hasRootBuild: false,
       }),
     )
-    const names = [...html.matchAll(/build-name">([^<]*)</g)].map((m) => m[1])
+    const names = [...appBody(html).matchAll(/build-name">([^<]*)</g)].map(
+      (m) => m[1],
+    )
     expect(names).toEqual([
       "a&amp;b'c",
       'brotli',

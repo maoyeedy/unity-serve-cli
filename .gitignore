@@ -27,6 +27,7 @@ pnpm-debug.log*
 
 Builds/*
 dist/
+dist-ui-client/
 dist-ui-ssr/
 repomix-output.xml
 

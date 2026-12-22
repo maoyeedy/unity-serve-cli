@@ -3,9 +3,11 @@ import { join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '..')
 
-// UTF-8 byte budgets from docs/milestones-2.0.md (M6b). 1 KiB = 1024 bytes.
-const CLI_BUDGET = 192 * 1024
-const GENERATED_ASSETS_BUDGET = 64 * 1024
+// UTF-8 byte budgets from docs/milestones-2.0.md (M6b), re-baselined for the
+// Svelte 5 runtime in migration slice 2 (see the milestones addendum).
+// 1 KiB = 1024 bytes.
+const CLI_BUDGET = 320 * 1024
+const GENERATED_ASSETS_BUDGET = 160 * 1024
 const SERVER_BUNDLE_BUDGET = 64 * 1024
 
 async function readBytes(path: string, label: string): Promise<Buffer> {

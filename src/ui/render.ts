@@ -11,7 +11,7 @@ import {
 } from './assets.generated.ts'
 import { filterAndSortBuilds } from './format.ts'
 import { renderApp } from './ssr.generated.js'
-import type { InitialUiState, ServerInfoPayload, SsrAppProps } from './types.ts'
+import type { AppProps, InitialUiState, ServerInfoPayload } from './types.ts'
 
 export interface RenderBuildsPageOptions {
   builds: readonly BuildInfo[]
@@ -53,7 +53,7 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     server: options.server,
   }
 
-  const props: SsrAppProps = {
+  const props: AppProps = {
     builds: sortedBuilds,
     selectedPath: selected?.path ?? null,
     server: options.server,

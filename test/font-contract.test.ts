@@ -96,8 +96,8 @@ describe('offline Inter font contract', () => {
     )
   })
 
-  test('generated assets stay within the 64 KiB byte budget', () => {
+  test('generated assets stay within the 160 KiB byte budget', () => {
     const assets = readFileSync(join(ROOT, 'src', 'ui', 'assets.generated.ts'))
-    expect(assets.length).toBeLessThanOrEqual(64 * 1024)
+    expect(assets.length).toBeLessThanOrEqual(160 * 1024)
   })
 })
