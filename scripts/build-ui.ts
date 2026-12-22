@@ -15,8 +15,8 @@ const FONTS = [
   { file: 'inter-semibold.woff2.base64', weight: 600, bytes: 8628 },
 ] as const
 
-// UTF-8 byte budgets from docs/milestones-2.0.md (M6b), re-baselined for the
-// Svelte 5 runtime in migration slice 2 (see the milestones addendum).
+// UTF-8 byte budgets, defined here and re-baselined for the Svelte 5
+// runtime; the performance-gate decision lives in docs/roadmap.md.
 // 1 KiB = 1024 bytes.
 const BUDGETS = {
   clientJs: 128 * 1024,
