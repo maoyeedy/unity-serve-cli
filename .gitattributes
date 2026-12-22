@@ -1,2 +1,4 @@
 *.ts text eol=lf
 *.toml text eol=lf
+*.svelte text eol=lf
+*.css text eol=lf
