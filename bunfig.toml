@@ -2,7 +2,7 @@
 ignorePatterns = [
   "dist/",
   "Builds/",
-  "reports/",
+  "docs/reports/",
   "node_modules/",
   ".claude/",
   ".agents/",
@@ -18,7 +18,7 @@ endOfLine = "lf"
 ignorePatterns = [
   "dist/",
   "Builds/",
-  "reports/",
+  "docs/reports/",
   "node_modules/",
   ".claude/",
   ".agents/",

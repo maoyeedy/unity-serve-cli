@@ -4,6 +4,7 @@
   "description": "Server for Unity WebGL builds",
   "main": "dist/cli.js",
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -23,7 +24,7 @@
     "dev": "bun --watch src/cli.ts",
     "fmt": "bun fmt --no-script",
     "fmt:check": "bun fmt --no-script --check",
-    "lint": "bun lint --no-script",
+    "lint": "bun lint --no-script --max-warnings=0",
     "lint:fix": "bun lint --no-script --fix && bun fmt --no-script",
     "prepublishOnly": "bun run check",
     "routes": "bunx hono routes src/app.ts",
