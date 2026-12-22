@@ -3,11 +3,9 @@ import {
   BOOT_JS,
   CLIENT_JS,
   COMPONENT_CSS,
-  DEFAULT_THEME,
   FONT_CSS,
   LAYOUT_CSS,
   THEME_CSS,
-  type ThemeName,
 } from './assets.generated.ts'
 import { filterAndSortBuilds } from './format.ts'
 import { renderApp } from './ssr.generated.js'
@@ -18,7 +16,6 @@ export interface RenderBuildsPageOptions {
   server: ServerInfoPayload
   targetDir: string
   hasRootBuild: boolean
-  theme?: ThemeName
 }
 
 function escapeJsonForHtml(value: unknown): string {
@@ -42,7 +39,6 @@ export function escapeInlineScript(js: string): string {
  * Svelte's context-aware escaping covers it.
  */
 export function renderBuildsPage(options: RenderBuildsPageOptions): string {
-  const theme = options.theme ?? DEFAULT_THEME
   const sortedBuilds = filterAndSortBuilds(options.builds, '', 'name')
   const selected = sortedBuilds[0] ?? null
 
@@ -77,7 +73,7 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<link rel="icon" href="data:,">',
     '<title>Unity WebGL Builds</title>',
-    `<style>${FONT_CSS}\n${THEME_CSS[theme]}\n${LAYOUT_CSS}\n${COMPONENT_CSS}</style>`,
+    `<style>${FONT_CSS}\n${THEME_CSS}\n${LAYOUT_CSS}\n${COMPONENT_CSS}</style>`,
     `<script>${escapeInlineScript(BOOT_JS)}</script>`,
     '</head>',
     '<body>',

@@ -9,7 +9,6 @@ import { applyUnityHeaders } from './headers.ts'
 import { scanBuilds } from './scanner.ts'
 import { isWildcardHost, lanUrls, localUrl } from './server.ts'
 import { serveStaticFile } from './static.ts'
-import { resolveTheme } from './ui/assets.generated.ts'
 import { renderBuildsPage } from './ui/render.ts'
 import type { BuildsPayload, ServerInfoPayload } from './ui/types.ts'
 import { type BuildWatcher, createBuildWatcher } from './watcher.ts'
@@ -142,7 +141,6 @@ export function createApp(
         renderBuildsPage({
           ...payload,
           server: serverInfoPayload(),
-          theme: resolveTheme(c.req.query('theme')),
         }),
       )
     }
@@ -155,7 +153,6 @@ export function createApp(
       renderBuildsPage({
         ...payload,
         server: serverInfoPayload(),
-        theme: resolveTheme(c.req.query('theme')),
       }),
     )
   })
