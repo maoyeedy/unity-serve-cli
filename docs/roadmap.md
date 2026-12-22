@@ -4,7 +4,7 @@ Planning doc for the `unity-serve` 2.0 rework. Layout convention: ../../scope.md
 
 ## Now
 
-The 2.0 rework is complete: all milestones M1-M6b are done, including the stage-2b Svelte 5 migration and the stage-0 prune pass. v2.0.0 was tagged and released on 2026-12-20 from the earlier release squash (d9839dd); the work done after it landed on `master` on 2026-12-22 via the `refactor/sveltify` squash. Next: the farm redesign sessions 1-3 (../../design-handoff.md) on `refactor/redesign`; the next version number is an open decision (see Open).
+The 2.0 rework is complete: all milestones M1-M6b are done, including the stage-2b Svelte 5 migration and the stage-0 prune pass, and the whole line landed on `master` on 2026-12-22 via the `refactor/sveltify` squash (PR #3). The earlier `v2.0.0` tag and GitHub release (cut 2026-12-20 from the d9839dd squash, whose npm publish had failed) were force-deleted on 2026-12-22 as fucked. Current `master` (package.json 2.0.0) is the intended 2.0 content; owner plan: tag `v2.0.0` on the PR-merged master as the last release state, then release and publish (see Open). Next work: the farm redesign sessions 1-3 (../../design-handoff.md) on `refactor/redesign`.
 
 ## Decisions
 
@@ -37,7 +37,8 @@ Oldest first:
 
 Release execution record and what remains:
 
-1. Done 2026-12-20: the earlier `2.0` line was squash-merged to `master` (PR #2, tree identical to d9839dd), tagged `v2.0.0`, and a GitHub release created.
-2. Failed 2026-12-20: the release workflow's `npm publish` of `unity-serve@2.0.0` failed after the pre-publish gate passed -- the registry rejected the PUT with E404 (run 50683824295, likely an NPM_TOKEN permission issue); npm `latest` is still 1.2.2. Re-publishing 2.0.0, or publishing the post-2.0.0 line instead, is an owner decision -- not started.
-3. Done 2026-12-22: the post-2.0.0 work (Unity visual repair, offline Inter fonts, farm alignment, stage-2b Svelte 5 migration, stage-0 prune) was squash-merged to `master` from `refactor/sveltify` after clean-checkout CI passed.
-4. Open: decide the next version for the post-2.0.0 line now on `master` -- bump the version fields, tag, release, publish -- when the redesign sessions (../../design-handoff.md) settle.
+1. Done 2026-12-20: the earlier `2.0` line was squash-merged to `master` (PR #2, tree identical to d9839dd).
+2. Failed 2026-12-20: the release workflow's `npm publish` of `unity-serve@2.0.0` failed after the pre-publish gate passed -- the registry rejected the PUT with E404 (run 50683824295); npm `latest` is still 1.2.2.
+3. Deleted 2026-12-22: the `v2.0.0` tag and GitHub release cut from that squash were force-deleted as fucked (owner decision), and the stale `NPM_TOKEN` Actions secret (dated 2025-05-10) was deleted the same day.
+4. Done 2026-12-22: the full rework line (Unity visual repair, offline Inter fonts, farm alignment, stage-2b Svelte 5 migration, stage-0 prune) was squash-merged to `master` from `refactor/sveltify` (PR #3) after clean-checkout CI passed. `package.json` stays at 2.0.0: current `master` is the intended 2.0 content.
+5. Open (owner plan): tag `v2.0.0` on the PR-merged `master` as the last release state, create the GitHub release and publish -- only after a fresh npm automation token is stored as the `NPM_TOKEN` Actions secret (local login verified: `npm whoami` = maoyeedy). Runbook: farm `docs/ci-npm.md`.
