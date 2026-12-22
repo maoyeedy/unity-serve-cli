@@ -4,9 +4,10 @@ import { join } from 'node:path'
 
 // Executable design contract for the Unity frontend. Expected floors and
 // pair roles are spec literals from DESIGN.md and the pre-code contrast
-// plan; actual colors are read from the shipped theme CSS, the layout CSS,
-// and DESIGN.md in this repo. The parsed `--token: value;` format of the
-// theme files is intentional and stays tested here.
+// plan; actual colors are read from the shipped theme CSS, the frame CSS,
+// the component scoped styles, and DESIGN.md in this repo. The parsed
+// `--token: value;` format of the theme files is intentional and stays
+// tested here.
 
 const ROOT = join(import.meta.dir, '..')
 const THEMES = ['unity-dark', 'unity-light', 'minimal'] as const
@@ -16,7 +17,29 @@ function readRepo(relativePath: string): string {
   return readFileSync(join(ROOT, relativePath), 'utf8')
 }
 
-const layoutCss = readRepo('src/ui/styles/layout.css')
+const frameCss = readRepo('src/ui/styles/layout.css')
+
+/**
+ * Extracts the scoped <style> block of a component with :global(...)
+ * wrappers stripped, so pins see the selectors as written.
+ */
+function readComponentStyles(file: string): string {
+  const source = readRepo(`src/ui/${file}`)
+  const styles = [...source.matchAll(/<style>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1] ?? '')
+    .join('\n')
+  return styles.replace(/:global\(([^)]*)\)/g, '$1')
+}
+
+const componentCss = ['App.svelte', 'BuildsPane.svelte', 'InspectorPane.svelte']
+  .map(readComponentStyles)
+  .join('\n')
+
+// Every skin pin below reads the frame CSS plus all component scoped
+// styles: the skin moved out of layout.css into the components in
+// migration slice 3, and shared primitives live in App.svelte's :global
+// layer.
+const allCss = [frameCss, componentCss].join('\n')
 const designMarkdown = readRepo('DESIGN.md')
 const themeCss: Record<Theme, string> = {
   'unity-dark': readRepo('src/ui/themes/unity-dark.css'),
@@ -397,7 +420,7 @@ describe('design contract', () => {
     })
 
     test('every theme token is consumed by layout.css', () => {
-      const used = new Set(captures(layoutCss, /var\((--[a-z0-9-]+)\)/g))
+      const used = new Set(captures(allCss, /var\((--[a-z0-9-]+)\)/g))
       for (const theme of THEMES) {
         const tokens = parseTokens(themeCss[theme])
         for (const token of Object.keys(tokens)) {
@@ -421,7 +444,7 @@ describe('design contract', () => {
           defined.add(token)
         }
       }
-      for (const token of captures(layoutCss, /var\((--[a-z0-9-]+)\)/g)) {
+      for (const token of captures(allCss, /var\((--[a-z0-9-]+)\)/g)) {
         expect(defined.has(token), `layout.css var(${token}) defined`).toBe(
           true,
         )
@@ -431,52 +454,52 @@ describe('design contract', () => {
 
   describe('layout hooks', () => {
     test('selection uses stable fill and name underline without a rail', () => {
-      expect(layoutCss).not.toMatch(/\.build-row::before/)
-      expect(layoutCss).toMatch(
+      expect(allCss).not.toMatch(/\.build-row::before/)
+      expect(allCss).toMatch(
         /\.build-row\.is-selected\s*\{[^}]*background:\s*var\(--sel-unfocused\)/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.builds-pane:focus-within \.build-row\.is-selected\s*\{[^}]*background:\s*var\(--sel-focused\)/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.build-row\.is-selected \.build-name\s*\{[^}]*text-decoration:\s*underline/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.build-row\s*\{[^}]*height:\s*24px;[^}]*min-height:\s*24px/,
       )
     })
 
     test('Unity window chrome uses a compact tab strip and pane titlebars', () => {
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.window-tabs\s*\{[^}]*background:\s*var\(--bg-tab\)/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.window-tab\.is-active\s*\{[^}]*background:\s*var\(--bg-toolbar\)/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.pane-titlebar\s*\{[^}]*background:\s*var\(--bg-titlebar\)/,
       )
-      expect(layoutCss).toMatch(/\.toolbar\s*\{[^}]*min-height:\s*28px/)
-      expect(layoutCss).not.toContain('.toolbar-title')
+      expect(allCss).toMatch(/\.toolbar\s*\{[^}]*min-height:\s*28px/)
+      expect(allCss).not.toContain('.toolbar-title')
     })
 
     test('typography stays in the 12px sans scale without mono or heavy labels', () => {
       for (const theme of THEMES) {
         expect(parseTokens(themeCss[theme])['--font-mono']).toBeUndefined()
       }
-      expect(layoutCss).not.toContain('var(--font-mono)')
-      expect(layoutCss).not.toMatch(/font-size:\s*14px/)
-      expect(layoutCss).not.toMatch(/font-weight:\s*(500|700)/)
-      expect(layoutCss).toMatch(/\.build-name\s*\{[^}]*font-weight:\s*400/)
-      expect(layoutCss).toMatch(/\.pane-columns\s*\{[^}]*font-weight:\s*400/)
+      expect(allCss).not.toContain('var(--font-mono)')
+      expect(allCss).not.toMatch(/font-size:\s*14px/)
+      expect(allCss).not.toMatch(/font-weight:\s*(500|700)/)
+      expect(allCss).toMatch(/\.build-name\s*\{[^}]*font-weight:\s*400/)
+      expect(allCss).toMatch(/\.pane-columns\s*\{[^}]*font-weight:\s*400/)
     })
 
     test('mobile artifact tables scroll inside their section without crushed columns', () => {
       const mobile =
-        /@media \(max-width: 768px\)([\s\S]*)$/.exec(layoutCss)?.[1] ?? ''
+        /@media \(max-width: 768px\)([\s\S]*)$/.exec(allCss)?.[1] ?? ''
       expect(mobile).toMatch(/\.section-body\s*\{[^}]*overflow-x:\s*auto/)
       expect(mobile).toMatch(/\.artifact-table\s*\{[^}]*min-width:\s*600px/)
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.section-body:focus-visible\s*\{[^}]*outline-offset:\s*-2px/,
       )
       expect(mobile).toMatch(
@@ -485,13 +508,13 @@ describe('design contract', () => {
     })
 
     test('odd and even rows have distinct rest and hover fills', () => {
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.build-row:not\(\.is-selected\):nth-child\(even\)\s*\{[^}]*var\(--bg-alt-row\)/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.build-row:not\(\.is-selected\):nth-child\(odd\):hover\s*\{[^}]*var\(--row-hover\)/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.build-row:not\(\.is-selected\):nth-child\(even\):hover\s*\{[^}]*var\(--row-hover-alt\)/,
       )
     })
@@ -499,7 +522,7 @@ describe('design contract', () => {
     test('hidden reliably hides #build-list and #build-empty', () => {
       const hidden =
         /#build-list\[hidden\],\s*#build-empty\[hidden\]\s*\{([^}]*)\}/.exec(
-          layoutCss,
+          allCss,
         )
       expect(hidden).not.toBeNull()
       expect(hidden?.[1]).toContain('display: none')
@@ -507,7 +530,7 @@ describe('design contract', () => {
 
     test('aria-disabled buttons dim only their colors and keep a full focus outline', () => {
       const disabled = /\.btn\[aria-disabled='true'\]\s*\{([^}]*)\}/.exec(
-        layoutCss,
+        allCss,
       )
       expect(disabled).not.toBeNull()
       const body = disabled?.[1] ?? ''
@@ -524,7 +547,7 @@ describe('design contract', () => {
       expect(body).toContain('cursor: not-allowed')
       const hover =
         /\.btn\[aria-disabled='true'\]:hover,\s*\.btn\[aria-disabled='true'\]:active\s*\{([^}]*)\}/.exec(
-          layoutCss,
+          allCss,
         )
       expect(hover?.[1]).toContain(
         'color-mix(in srgb, var(--bg-btn) 40%, transparent)',
@@ -532,22 +555,20 @@ describe('design contract', () => {
       expect(hover?.[1]).toContain(
         'color-mix(in srgb, var(--border-btn) 40%, transparent)',
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /:focus-visible\s*\{[^}]*outline:\s*1px solid var\(--border-input-focus\)/,
       )
     })
 
     test('status cadence and freshness label reservation hooks exist', () => {
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.status-cadence\s*\{[^}]*var\(--text-muted\)[^}]*white-space:\s*nowrap/,
       )
-      expect(layoutCss).toMatch(
-        /#freshness-text\s*\{[^}]*display:\s*inline-grid/,
-      )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(/#freshness-text\s*\{[^}]*display:\s*inline-grid/)
+      expect(allCss).toMatch(
         /#freshness-label,\s*#freshness-text::after\s*\{[^}]*grid-area:\s*1\s*\/\s*1/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /#freshness-text::after\s*\{[^}]*content:\s*'Live updates unavailable'[^}]*visibility:\s*hidden/,
       )
     })
@@ -562,41 +583,41 @@ describe('design contract', () => {
         ['.freshness.is-reconnecting .freshness-mark', '--icon-warning', '0'],
       ]
       for (const [selector, token, radius] of markRules) {
-        const index = layoutCss.indexOf(selector)
+        const index = allCss.indexOf(selector)
         expect(index, selector).toBeGreaterThanOrEqual(0)
-        const end = layoutCss.indexOf('}', index)
-        const rule = layoutCss.slice(index, end)
+        const end = allCss.indexOf('}', index)
+        const rule = allCss.slice(index, end)
         expect(rule).toContain(`var(${token})`)
         expect(rule).toContain(`border-radius: ${radius}`)
       }
       for (const busy of ['is-refreshing', 'is-connecting']) {
-        const index = layoutCss.indexOf(`.freshness.${busy} .freshness-mark`)
-        const end = layoutCss.indexOf('}', index)
-        const rule = layoutCss.slice(index, end)
+        const index = allCss.indexOf(`.freshness.${busy} .freshness-mark`)
+        const end = allCss.indexOf('}', index)
+        const rule = allCss.slice(index, end)
         expect(rule).not.toContain('--icon-ok')
         expect(rule).not.toContain('--sel-focused')
       }
     })
 
     test('action feedback defaults to muted with ok and error states', () => {
-      const base = /\.action-feedback\s*\{([^}]*)\}/.exec(layoutCss)
+      const base = /\.action-feedback\s*\{([^}]*)\}/.exec(allCss)
       expect(base).not.toBeNull()
       expect(base?.[1]).toContain('var(--text-muted)')
       expect(base?.[1]).toContain('min-height: 18px')
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.action-feedback\[data-state='ok'\]\s*\{[^}]*var\(--text-ok\)/,
       )
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.action-feedback\[data-state='error'\]\s*\{[^}]*var\(--text-error\)/,
       )
     })
 
     test('splitter blue applies only to focus-visible and dragging', () => {
-      expect(layoutCss).toMatch(
+      expect(allCss).toMatch(
         /\.splitter:focus-visible,\s*\.splitter\.is-dragging\s*\{[^}]*var\(--border-input-focus\)/,
       )
-      expect(layoutCss).not.toContain('.splitter:hover')
-      expect(layoutCss).toMatch(/\.splitter\s*\{[^}]*cursor:\s*col-resize/)
+      expect(allCss).not.toContain('.splitter:hover')
+      expect(allCss).toMatch(/\.splitter\s*\{[^}]*cursor:\s*col-resize/)
     })
   })
 
@@ -608,16 +629,16 @@ describe('design contract', () => {
     })
 
     test('control floors, reduced motion, and stacking are preserved', () => {
-      expect(layoutCss).toContain('prefers-reduced-motion: reduce')
-      expect(layoutCss).toContain('min-height: 26px')
-      expect(layoutCss).toContain('min-height: 44px')
+      expect(allCss).toContain('prefers-reduced-motion: reduce')
+      expect(allCss).toContain('min-height: 26px')
+      expect(allCss).toContain('min-height: 44px')
       for (const theme of THEMES) {
         expect(parseTokens(themeCss[theme])['--control-height']).toBe('24px')
       }
     })
 
     test('layout contains no box-shadow or gradient', () => {
-      expect(layoutCss).not.toMatch(/box-shadow|gradient/i)
+      expect(allCss).not.toMatch(/box-shadow|gradient/i)
     })
   })
 })

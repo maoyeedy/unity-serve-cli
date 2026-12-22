@@ -27,6 +27,7 @@ const BUDGETS = {
   fontCss: 24 * 1024,
   generatedAssets: 160 * 1024,
   serverJs: 64 * 1024,
+  componentCss: 24 * 1024,
 } as const
 
 function utf8Bytes(text: string): number {
@@ -242,7 +243,7 @@ async function main(): Promise<void> {
     checkBudget(`theme ${theme}`, bytes, BUDGETS.themeCss)
   }
   checkBudget('font CSS', utf8Bytes(fontCss), BUDGETS.fontCss)
-  checkBudget('component CSS', utf8Bytes(componentCss), BUDGETS.layoutCss)
+  checkBudget('component CSS', utf8Bytes(componentCss), BUDGETS.componentCss)
   checkBudget('server bundle', utf8Bytes(serverJs), BUDGETS.serverJs)
   checkBudget('generated assets', utf8Bytes(generated), BUDGETS.generatedAssets)
 

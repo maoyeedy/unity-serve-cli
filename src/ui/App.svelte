@@ -382,3 +382,402 @@
     <div class="status-right"><span id="status-url" class="status-url">{server.localUrl}</span><span class="status-cadence">Live via server events</span><span id="freshness-indicator" class="freshness {freshness.stateClass}" aria-live="polite" title={freshness.reason}><span class="freshness-mark" aria-hidden="true"></span><span id="freshness-text"><span id="freshness-label">{freshness.label}</span></span></span></div>
   </footer>
 </div>
+
+<style>
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    border: var(--shell-border-width) solid var(--border-window);
+  }
+
+  .window-tabs {
+    display: flex;
+    align-items: flex-end;
+    min-height: 26px;
+    padding: 2px 6px 0;
+    background: var(--bg-tab);
+    border-bottom: 1px solid var(--border-toolbar);
+    flex-shrink: 0;
+  }
+
+  .window-tab {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 2px 10px;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    border-bottom: 0;
+  }
+
+  .window-tab.is-active {
+    background: var(--bg-toolbar);
+    border-color: var(--border-toolbar);
+    color: var(--text-default);
+  }
+
+  .window-tab-title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 28px;
+    padding: 2px 6px;
+    background: var(--bg-toolbar);
+    border-bottom: 1px solid var(--border-toolbar);
+    flex-shrink: 0;
+  }
+
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .toolbar-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .workspace {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    background: var(--bg-pane);
+  }
+
+  .splitter {
+    flex: 0 0 6px;
+    background: var(--bg-window);
+    border: 0;
+    cursor: col-resize;
+    padding: 0;
+    margin: 0;
+  }
+
+  .splitter:focus-visible,
+  .splitter.is-dragging {
+    background: var(--border-input-focus);
+  }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 26px;
+    padding: 3px 10px;
+    background: var(--bg-toolbar);
+    border-top: 1px solid var(--border-toolbar);
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 18px;
+    flex-shrink: 0;
+  }
+
+  .status-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .status-target {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .status-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .status-url {
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .status-cadence {
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .freshness {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  /* The hidden ::after peer reserves the longest freshness label at real
+     font metrics so the status URL never moves between labels. */
+  #freshness-text {
+    display: inline-grid;
+  }
+
+  #freshness-label,
+  #freshness-text::after {
+    grid-area: 1 / 1;
+  }
+
+  #freshness-text::after {
+    content: 'Live updates unavailable';
+    visibility: hidden;
+  }
+
+  .freshness-mark {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--icon-ok);
+  }
+
+  /* State classes arrive at runtime from presentFreshness, so the compiler
+     cannot verify them; these rules stay global on purpose. */
+  :global(.freshness.is-watching .freshness-mark),
+  :global(.freshness.is-updated .freshness-mark) {
+    border-radius: 50%;
+    background: var(--icon-ok);
+  }
+
+  :global(.freshness.is-refreshing .freshness-mark),
+  :global(.freshness.is-connecting .freshness-mark) {
+    border-radius: 0;
+    background: var(--icon-gray);
+  }
+
+  :global(.freshness.is-stale .freshness-mark),
+  :global(.freshness.is-reconnecting .freshness-mark) {
+    border-radius: 0;
+    background: var(--icon-warning);
+  }
+
+  /* Shared primitives used by more than one component live here, global. */
+  :global(.control),
+  :global(.btn) {
+    height: var(--control-height);
+    min-height: var(--control-height);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 18px;
+    border-radius: var(--radius-control);
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out;
+  }
+
+  :global(.btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 2px 10px;
+    background: var(--bg-btn);
+    color: var(--text-btn);
+    border: 1px solid var(--border-btn);
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  :global(.btn:hover) {
+    background: var(--bg-btn-hover);
+  }
+
+  :global(.btn:active) {
+    background: var(--bg-btn-pressed);
+  }
+
+  /* Alpha dims the label, fill, and border without dimming the focus outline. */
+  :global(.btn[aria-disabled='true']) {
+    background: color-mix(in srgb, var(--bg-btn) 40%, transparent);
+    border-color: color-mix(in srgb, var(--border-btn) 40%, transparent);
+    color: color-mix(in srgb, var(--text-btn) 40%, transparent);
+    cursor: not-allowed;
+  }
+
+  :global(.btn[aria-disabled='true']:hover),
+  :global(.btn[aria-disabled='true']:active) {
+    background: color-mix(in srgb, var(--bg-btn) 40%, transparent);
+    border-color: color-mix(in srgb, var(--border-btn) 40%, transparent);
+  }
+
+  :global(.btn-primary) {
+    font-weight: 600;
+  }
+
+  :global(.input),
+  :global(.select) {
+    padding: 2px 8px;
+    border: 1px solid var(--border-input);
+    color: var(--text-default);
+  }
+
+  :global(.input) {
+    width: 210px;
+    max-width: 100%;
+    background: var(--bg-input);
+  }
+
+  :global(.input::placeholder) {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+
+  :global(.select) {
+    background: var(--bg-dropdown);
+    cursor: pointer;
+  }
+
+  :global(.input:hover),
+  :global(.select:hover) {
+    border-color: var(--border-input-hover);
+  }
+
+  :global(:focus-visible) {
+    outline: 1px solid var(--border-input-focus);
+    outline-offset: 1px;
+  }
+
+  :global(.input:focus-visible),
+  :global(.select:focus-visible) {
+    border-color: var(--border-input-focus);
+    outline: 1px solid var(--border-input-focus);
+    outline-offset: 0;
+  }
+
+  :global(.tabular) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Semantic status text colors. Unused in current markup, but they consume
+     the documented --text-ok/--text-warning/--text-error tokens; dropping
+     them would orphan --text-warning, which DESIGN.md pins. The redesign
+     may drop rule and token together. */
+  :global(.status-ok) {
+    color: var(--text-ok);
+  }
+
+  :global(.status-warning) {
+    color: var(--text-warning);
+  }
+
+  :global(.status-error) {
+    color: var(--text-error);
+  }
+
+  :global(.empty-state) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 10px;
+    padding: 32px 16px;
+    margin: auto;
+    max-width: 420px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  :global(::-webkit-scrollbar) {
+    width: 10px;
+    height: 10px;
+  }
+
+  :global(::-webkit-scrollbar-track) {
+    background: var(--bg-pane);
+  }
+
+  :global(::-webkit-scrollbar-thumb) {
+    background: var(--scroll-thumb);
+    border: 2px solid var(--bg-pane);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.control),
+    :global(.btn) {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .app-shell {
+      height: auto;
+      min-height: 100vh;
+      min-height: 100dvh;
+      overflow: visible;
+    }
+
+    .toolbar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .toolbar-controls {
+      width: 100%;
+    }
+
+    .workspace {
+      flex-direction: column;
+      overflow: visible;
+    }
+
+    .splitter {
+      display: none;
+    }
+
+    .status-bar {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+
+    .status-left,
+    .status-right {
+      width: 100%;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    :global(.input) {
+      flex: 1;
+      width: auto;
+      min-width: 120px;
+    }
+
+    :global(.control),
+    :global(.btn) {
+      min-height: 26px;
+      height: auto;
+    }
+
+    :global(.btn-primary) {
+      min-height: 44px;
+      padding: 8px 14px;
+    }
+  }
+</style>

@@ -28,7 +28,10 @@ import { makeBuild } from './helpers.ts'
  * state island) contain no literal <!-- sequences.
  */
 function normalizeHtml(html: string): string {
-  return html.replace(/<!--[\s\S]*?-->/g, '').replace(/ svelte-[a-z0-9]+/g, '')
+  return html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/ class="svelte-[a-z0-9]+"/g, '')
+    .replace(/ svelte-[a-z0-9]+/g, '')
 }
 
 /**
