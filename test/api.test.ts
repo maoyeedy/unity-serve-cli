@@ -105,7 +105,7 @@ afterAll(async () => {
   await rm(singleRoot, { recursive: true, force: true })
 })
 
-describe('M3 JSON API and SSE endpoints', () => {
+describe('JSON API and SSE endpoints', () => {
   test('GET /__api/builds returns sorted builds with rich metadata and no-store', async () => {
     const app = createApp({
       hostname: '0.0.0.0',

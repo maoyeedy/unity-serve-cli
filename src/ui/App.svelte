@@ -674,8 +674,8 @@
 
   /* Semantic status text colors. Unused in current markup, but they consume
      the documented --text-ok/--text-warning/--text-error tokens; dropping
-     them would orphan --text-warning, which DESIGN.md pins. The redesign
-     may drop rule and token together. */
+     them would orphan --text-warning. The redesign may drop rule and token
+     together. */
   :global(.status-ok) {
     color: var(--text-ok);
   }
