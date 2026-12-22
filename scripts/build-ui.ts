@@ -108,7 +108,7 @@ async function buildClientBundle(): Promise<string> {
     configFile: false,
     root: ROOT,
     logLevel: 'warn',
-    plugins: [svelte({ emitCss: false })],
+    plugins: [svelte()],
     build: {
       lib: {
         entry: join(ROOT, 'src', 'ui', 'main.ts'),
