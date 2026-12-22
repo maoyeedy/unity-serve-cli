@@ -4,7 +4,7 @@ Planning doc for the `unity-serve` 2.0 rework. Layout convention: ../../scope.md
 
 ## Now
 
-The 2.0 rework is complete on `feat/serve-2-rework`: all milestones M1-M6b are done, including the stage-2b Svelte 5 migration and the stage-0 prune pass. What remains is release execution (see Open); nothing is blocked.
+The 2.0 rework is complete: all milestones M1-M6b are done, including the stage-2b Svelte 5 migration and the stage-0 prune pass. v2.0.0 was tagged and released on 2026-12-20 from the earlier release squash (d9839dd); the work done after it landed on `master` on 2026-12-22 via the `refactor/sveltify` squash. Next: the farm redesign sessions 1-3 (../../design-handoff.md) on `refactor/redesign`; the next version number is an open decision (see Open).
 
 ## Decisions
 
@@ -35,8 +35,9 @@ Oldest first:
 
 ## Open
 
-Release execution, in order; each step starts only when the previous one is done:
+Release execution record and what remains:
 
-1. Open a pull request from `feat/serve-2-rework` to `master` and squash-merge only after clean-checkout CI passes. Trigger: the branch is pushed and all pre-release work is verified.
-2. Tag the merged `master` commit as `v2.0.0`, push the tag, and create the GitHub release. Trigger: the squash-merge completed.
-3. Let the release workflow publish `unity-serve@2.0.0` with provenance, then verify the npm version, tarball contents, tag, and release. Trigger: the GitHub release is created.
+1. Done 2026-12-20: the earlier `2.0` line was squash-merged to `master` (PR #2, tree identical to d9839dd), tagged `v2.0.0`, and a GitHub release created.
+2. Failed 2026-12-20: the release workflow's `npm publish` of `unity-serve@2.0.0` failed after the pre-publish gate passed -- the registry rejected the PUT with E404 (run 50683824295, likely an NPM_TOKEN permission issue); npm `latest` is still 1.2.2. Re-publishing 2.0.0, or publishing the post-2.0.0 line instead, is an owner decision -- not started.
+3. Done 2026-12-22: the post-2.0.0 work (Unity visual repair, offline Inter fonts, farm alignment, stage-2b Svelte 5 migration, stage-0 prune) was squash-merged to `master` from `refactor/sveltify` after clean-checkout CI passed.
+4. Open: decide the next version for the post-2.0.0 line now on `master` -- bump the version fields, tag, release, publish -- when the redesign sessions (../../design-handoff.md) settle.
