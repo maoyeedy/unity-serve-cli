@@ -62,7 +62,9 @@ bun install --frozen-lockfile
 bun run check
 ```
 
-`bun run check` is the single verification gate: build with deterministic UI/CLI byte budgets, typecheck, lint, format check, tests, and a route listing.
+`bun run check` is the single verification gate: build with deterministic UI/CLI byte budgets, typecheck (including `svelte-check`), lint, format check, tests, and a route listing.
+
+The browser UI lives in `src/ui/` as Svelte 5 components (`App.svelte`, `BuildsPane.svelte`, `InspectorPane.svelte`) with scoped styles. `scripts/build-ui.ts` compiles them with Vite -- a client IIFE plus a self-contained SSR bundle -- and inlines everything into the single-file CLI. `src/ui/assets.generated.ts` and `src/ui/ssr.generated.js` are generated; regenerate them only through `bun run build:ui`.
 
 ## Release
 

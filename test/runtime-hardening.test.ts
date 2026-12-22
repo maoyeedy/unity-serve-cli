@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { getRuntimeKey } from 'hono/adapter'
 import { createApp } from '../src/app.ts'
 import type { ServerConfig } from '../src/config.ts'
 import { createShutdownHandler, startServer } from '../src/server.ts'
@@ -68,11 +69,19 @@ function captureSse(res: Response) {
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let readError: unknown
+  let finished = false
   const done = (async () => {
-    while (true) {
-      const { done: finished, value } = await reader.read()
-      if (finished || !value) break
-      buffer += decoder.decode(value, { stream: true })
+    try {
+      while (true) {
+        const { done: closed, value } = await reader.read()
+        if (closed || !value) break
+        buffer += decoder.decode(value, { stream: true })
+      }
+    } catch (err) {
+      readError = err
+    } finally {
+      finished = true
     }
   })()
   const frames = () =>
@@ -92,6 +101,8 @@ function captureSse(res: Response) {
     },
     cancel: () => reader.cancel(),
     done,
+    error: () => readError,
+    finished: () => finished,
   }
 }
 
@@ -223,6 +234,102 @@ describe('SSE watcher bursts', () => {
     await sleep(200)
     expect(sse.frames().length).toBe(0)
   })
+})
+
+describe('SSE heartbeats', () => {
+  test('keepalive comments hold the stream open without emitting builds frames', async () => {
+    const fake = createFakeWatcher()
+    const app = createApp(makeConfig(), {
+      watcher: fake.watcher,
+      sseHeartbeatMs: 20,
+    })
+    const res = await app.request('/__api/events')
+    expect(res.status).toBe(200)
+    const sse = captureSse(res)
+    try {
+      // The initial builds frame arrives with the first sequential id.
+      await sse.waitFor(() => sse.ids().includes('0'), 3000)
+      expect(sse.ids()).toContain('0')
+
+      // Keepalive comments arrive while the stream stays open.
+      await sse.waitFor(
+        () => sse.frames().some((frame) => frame.startsWith(': keepalive')),
+        3000,
+      )
+      const frames = sse.frames()
+      const buildsFrames = frames.filter((frame) =>
+        frame.includes('event: builds'),
+      )
+      // Heartbeats are comment frames: no new builds event and no new id.
+      expect(buildsFrames.length).toBe(1)
+      expect(buildsFrames[0]).toContain('id: 0')
+      expect(
+        frames.filter((frame) => frame.startsWith(': keepalive')).length,
+      ).toBeGreaterThan(0)
+      expect(sse.error()).toBeUndefined()
+      expect(sse.finished()).toBe(false)
+    } finally {
+      await sse.cancel()
+    }
+    await sse.done
+    await sleep(50)
+    // The unsubscribe/release teardown ran on abort.
+    expect(fake.listenerCount()).toBe(0)
+
+    // No frame, not even a heartbeat, is emitted after the stream closed.
+    sse.reset()
+    fake.emit()
+    await sleep(200)
+    expect(sse.frames().length).toBe(0)
+  })
+})
+
+describe('Bun socket idle lifetime', () => {
+  test.skipIf(getRuntimeKey() !== 'bun')(
+    'an SSE stream stays open past the old 10 second socket idle timeout',
+    async () => {
+      const config = makeConfig({ port: 0 })
+      const fake = createFakeWatcher()
+      const app = createApp(config, { watcher: fake.watcher })
+      const running = await startServer(app, config, {
+        stdout: { write: () => {} },
+        color: false,
+      })
+      const sse = captureSse(
+        await fetch(`http://127.0.0.1:${running.port}/__api/events`),
+      )
+      try {
+        // The initial builds frame arrives right away.
+        await sse.waitFor(() => sse.ids().includes('0'), 5000)
+        expect(sse.ids()).toContain('0')
+
+        // Cross the old failure point: Bun used to warn and drop the
+        // connection after 10 idle seconds with no response bytes.
+        await sleep(10500)
+
+        // The stream is still open and heartbeats kept it alive.
+        expect(sse.error()).toBeUndefined()
+        expect(sse.finished()).toBe(false)
+        const keepalives = sse
+          .frames()
+          .filter((frame) => frame.startsWith(': keepalive'))
+        expect(keepalives.length).toBeGreaterThanOrEqual(2)
+      } finally {
+        try {
+          await sse.cancel()
+        } catch {
+          // The socket may already be gone.
+        }
+        await sse.done
+        try {
+          await running.close()
+        } catch {
+          // Tolerate an abrupt close during cleanup.
+        }
+      }
+    },
+    20000,
+  )
 })
 
 describe('CLI shutdown handler', () => {

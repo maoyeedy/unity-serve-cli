@@ -1,5 +1,5 @@
 import type { BuildInfo } from '../scanner.ts'
-import type { BuildsPayload, SortKey } from './types.ts'
+import type { BuildsPayload, FreshnessInput, SortKey } from './types.ts'
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -175,4 +175,167 @@ export function applyBuildsPayload(
     targetDir: payload.targetDir,
     hasRootBuild: payload.hasRootBuild,
   }
+}
+
+/** Empty-state wording shared by SSR and client reconciliation. */
+export const EMPTY_STATE_COPY = {
+  noBuilds: 'No Unity WebGL builds found in this directory.',
+  noBuildsGuidance:
+    'Build into a subfolder here, or serve a Unity build directory directly.',
+  noMatches: 'No builds match the current filter.',
+  clearFilter: 'Clear Filter',
+} as const
+
+/**
+ * Moves structural focus when the visible list or focused empty content
+ * changes. Rebuilding focused empty content returns focus to its container.
+ */
+export function structuralFocusTarget(
+  visibleCount: number,
+  focusInList: boolean,
+  focusInEmpty: boolean,
+): 'list' | 'empty' | null {
+  if (visibleCount === 0) {
+    return focusInList || focusInEmpty ? 'empty' : null
+  }
+  return focusInEmpty ? 'list' : null
+}
+
+/** One Refresh request pair (/__api/builds + /__api/server) in flight. */
+export interface RefreshGate {
+  busy: boolean
+}
+
+/**
+ * Acquires the Refresh gate. Returns false when a request pair is already
+ * in flight so repeated click or keyboard activation is ignored.
+ */
+export function acquireRefreshGate(gate: RefreshGate): boolean {
+  if (gate.busy) return false
+  gate.busy = true
+  return true
+}
+
+/** Releases the Refresh gate so a later Refresh can run. */
+export function releaseRefreshGate(gate: RefreshGate): void {
+  gate.busy = false
+}
+
+/** Idle Refresh button title, shared by SSR markup and the client. */
+export const REFRESH_IDLE_TITLE = 'Refresh builds and server info'
+/** Busy Refresh button title explaining why activation is ignored. */
+export const REFRESH_BUSY_TITLE = 'Refresh already in progress'
+
+/** Every freshness state class the client toggles on #freshness-indicator. */
+export const FRESHNESS_STATE_CLASSES = [
+  'is-connecting',
+  'is-watching',
+  'is-updated',
+  'is-refreshing',
+  'is-stale',
+  'is-reconnecting',
+] as const
+
+export interface FreshnessPresentation {
+  label: string
+  reason: string
+  stateClass: (typeof FRESHNESS_STATE_CLASSES)[number]
+}
+
+const FRESHNESS_REASONS = {
+  connecting: 'Connecting to the live update channel',
+  watching: 'Live updates connected via server events',
+  updated: 'Build list is up to date',
+  refreshing: 'Refreshing builds and server info',
+  reconnecting: 'Live update connection lost; reconnecting',
+  refreshFailed: 'Refresh failed',
+  buildsFailed: 'Build list refresh failed',
+  serverFailed: 'Server info refresh failed',
+  unavailable: 'Live update channel closed; reload or restart the server',
+  unsupported: 'Live updates are unavailable in this browser',
+} as const
+
+/**
+ * Pure freshness derivation. Priority: closed/unavailable/unsupported connection,
+ * then Refresh activity, then per-target failures, then the updated flag, then
+ * watching/connecting. A partial failure is never labeled Up to date, and
+ * a Refresh failure is never mislabeled as an SSE reconnection.
+ */
+export function presentFreshness(input: FreshnessInput): FreshnessPresentation {
+  if (input.connection === 'closed') {
+    return {
+      label: 'Reconnecting',
+      reason: FRESHNESS_REASONS.reconnecting,
+      stateClass: 'is-reconnecting',
+    }
+  }
+  if (
+    input.connection === 'unavailable' ||
+    input.connection === 'unsupported'
+  ) {
+    return {
+      label: 'Live updates unavailable',
+      reason: FRESHNESS_REASONS[input.connection],
+      stateClass: 'is-stale',
+    }
+  }
+  if (input.refreshing) {
+    return {
+      label: 'Refreshing',
+      reason: FRESHNESS_REASONS.refreshing,
+      stateClass: 'is-refreshing',
+    }
+  }
+  if (input.buildsFailed && input.serverFailed) {
+    return {
+      label: 'Refresh failed',
+      reason: FRESHNESS_REASONS.refreshFailed,
+      stateClass: 'is-stale',
+    }
+  }
+  if (input.buildsFailed) {
+    return {
+      label: 'Builds refresh failed',
+      reason: FRESHNESS_REASONS.buildsFailed,
+      stateClass: 'is-stale',
+    }
+  }
+  if (input.serverFailed) {
+    return {
+      label: 'Server refresh failed',
+      reason: FRESHNESS_REASONS.serverFailed,
+      stateClass: 'is-stale',
+    }
+  }
+  if (input.updated) {
+    return {
+      label: 'Up to date',
+      reason: FRESHNESS_REASONS.updated,
+      stateClass: 'is-updated',
+    }
+  }
+  if (input.connection === 'connecting') {
+    return {
+      label: 'Connecting',
+      reason: FRESHNESS_REASONS.connecting,
+      stateClass: 'is-connecting',
+    }
+  }
+  return {
+    label: 'Watching',
+    reason: FRESHNESS_REASONS.watching,
+    stateClass: 'is-watching',
+  }
+}
+
+/**
+ * Foldout keyboard action for a summary key: ArrowRight opens a closed
+ * details element and ArrowLeft closes an open one. Returns null for every
+ * other key so native Enter/Space details behavior is preserved, and the
+ * caller only prevents default when a transition is actually handled.
+ */
+export function foldoutKeyAction(key: string, open: boolean): boolean | null {
+  if (key === 'ArrowRight') return open ? null : true
+  if (key === 'ArrowLeft') return open ? false : null
+  return null
 }

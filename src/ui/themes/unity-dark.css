@@ -1,9 +1,8 @@
 :root {
   --font-sans: Inter, Verdana, system-ui, -apple-system, sans-serif;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
 
   --bg-window: #383838;
+  --bg-tab: #353535;
   --border-window: #242424;
   --bg-pane: #282828;
   --bg-toolbar: #3c3c3c;
@@ -23,24 +22,23 @@
   --bg-dropdown: #515151;
   --border-input: #212121;
   --border-input-hover: #656565;
-  --border-input-focus: #3a79bb;
+  --border-input-focus: #81b4ff;
 
   --sel-focused: #2c5d87;
   --sel-focused-text: #ffffff;
   --sel-unfocused: #4d4d4d;
   --sel-unfocused-text: #eeeeee;
-  --row-hover: rgba(255, 255, 255, 0.063);
+  --row-hover: #363636;
+  --row-hover-alt: #4b4b4b;
 
   --text-default: #d2d2d2;
   --text-label: #c4c4c4;
   --text-muted: #b0b0b0;
-  --text-focused: #81b4ff;
   --text-error: #ff8f88;
   --text-warning: #f4bc02;
   --text-ok: #14d368;
 
   --icon-gray: #c4c4c4;
-  --icon-error: #ff534a;
   --icon-warning: #ffc107;
   --icon-ok: #14d368;
 
@@ -48,8 +46,8 @@
   --border-helpbox: #808080;
   --text-helpbox: #d2d2d2;
 
-  --scroll-thumb: #5f5f5f;
-  --foldout-arrow: #7a7a7a;
+  --scroll-thumb: #747474;
+  --foldout-arrow: #969696;
   --radius-control: 2px;
   --control-height: 24px;
 }

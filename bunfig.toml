@@ -1,14 +1,14 @@
 [lint]
 ignorePatterns = [
   "dist/",
-  "upstreams/",
   "Builds/",
-  "reports/",
+  "docs/reports/",
   "node_modules/",
   ".claude/",
   ".agents/",
   ".vibe/",
   "src/ui/assets.generated.ts",
+  "src/ui/ssr.generated.js",
 ]
 
 [fmt]
@@ -18,13 +18,14 @@ printWidth = 80
 endOfLine = "lf"
 ignorePatterns = [
   "dist/",
-  "upstreams/",
   "Builds/",
-  "reports/",
+  "docs/reports/",
   "node_modules/",
   ".claude/",
   ".agents/",
   ".vibe/",
   "README.md",
   "src/ui/assets.generated.ts",
+  "src/ui/ssr.generated.js",
+  "src/**/*.svelte",
 ]

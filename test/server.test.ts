@@ -284,13 +284,14 @@ describe('unity-serve HTTP app (in-process)', () => {
 
   test('builds added after app creation appear on / and /__builds/', async () => {
     const app = makeApp()
+    // [^"]* tolerates the scoped-style hash classes Svelte adds to elements.
     expect(await (await app.request('/')).text()).not.toMatch(
-      /build-name">late</,
+      /build-name[^"]*">late</,
     )
     await makeBuild(join(root, 'late'), 'z.wasm')
     for (const path of ['/', '/__builds/']) {
       expect(await (await app.request(path)).text()).toMatch(
-        /build-name">late</,
+        /build-name[^"]*">late</,
       )
     }
   })
@@ -304,7 +305,7 @@ describe('unity-serve HTTP app (in-process)', () => {
     const list = await app.request('/__builds/')
     expect(list.status).toBe(200)
     const html = await list.text()
-    expect(html).toMatch(/build-name">nested</)
+    expect(html).toMatch(/build-name[^"]*">nested</)
     expect(html).toMatch(/href="\/nested\/"/)
   })
 })
