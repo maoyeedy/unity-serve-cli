@@ -21,6 +21,16 @@ import { renderBuildsPage } from '../src/ui/render.ts'
 import type { ServerInfoPayload } from '../src/ui/types.ts'
 import { makeBuild } from './helpers.ts'
 
+/**
+ * Strips Svelte SSR comment markers and scoped-style hash classes so
+ * assertions pin semantic structure, not compiler output details. Safe for
+ * the inline-script guards too: the page's script contents (boot, client,
+ * state island) contain no literal <!-- sequences.
+ */
+function normalizeHtml(html: string): string {
+  return html.replace(/<!--[\s\S]*?-->/g, '').replace(/ svelte-[a-z0-9]+/g, '')
+}
+
 const TEST_SERVER: ServerInfoPayload = {
   name: 'unity-serve',
   version: '2.0.0',
@@ -127,15 +137,17 @@ describe('scanBuilds and generateHomepage', () => {
 
   test('renderBuildsPage lists builds sorted by name with size, escaped', async () => {
     const builds = await scanBuilds(root)
-    const html = renderBuildsPage({
-      builds,
-      server: { ...TEST_SERVER, targetDir: root },
-      targetDir: root,
-      hasRootBuild: false,
-    })
+    const html = normalizeHtml(
+      renderBuildsPage({
+        builds,
+        server: { ...TEST_SERVER, targetDir: root },
+        targetDir: root,
+        hasRootBuild: false,
+      }),
+    )
     const names = [...html.matchAll(/build-name">([^<]*)</g)].map((m) => m[1])
     expect(names).toEqual([
-      'a&amp;b&#39;c',
+      "a&amp;b'c",
       'brotli',
       'deepwasm',
       'fallback',
@@ -143,34 +155,36 @@ describe('scanBuilds and generateHomepage', () => {
       'has space',
       'plain',
     ])
-    expect(html).toMatch(/href="\/a%26b&#39;c\/"/)
+    expect(html).toMatch(/href="\/a%26b'c\/"/)
     expect(html).toMatch(/39 B/)
     expect(html).not.toMatch(/a&b'c</)
   })
 
   test('renderBuildsPage escapes every HTML metacharacter and JSON script tag', () => {
-    const html = renderBuildsPage({
-      builds: [
-        {
-          name: '<script>"x"</script>&\'',
-          path: '/a"b<c>/',
-          size: 1048576,
-          compressionType: '<i>Brotli</i>',
-          modifiedAt: '2026-12-09T00:00:00.000Z',
-          multithreaded: false,
-          artifacts: [],
-          warnings: [],
-        },
-      ],
-      server: { ...TEST_SERVER, targetDir: root },
-      targetDir: root,
-      hasRootBuild: false,
-    })
-    expect(html).toMatch(/href="\/a&quot;b&lt;c&gt;\/"/)
-    expect(html).toMatch(
-      /build-name">&lt;script&gt;&quot;x&quot;&lt;\/script&gt;&amp;&#39;</,
+    const html = normalizeHtml(
+      renderBuildsPage({
+        builds: [
+          {
+            name: '<script>"x"</script>&\'',
+            path: '/a"b<c>/',
+            size: 1048576,
+            compressionType: '<i>Brotli</i>',
+            modifiedAt: '2026-12-09T00:00:00.000Z',
+            multithreaded: false,
+            artifacts: [],
+            warnings: [],
+          },
+        ],
+        server: { ...TEST_SERVER, targetDir: root },
+        targetDir: root,
+        hasRootBuild: false,
+      }),
     )
-    expect(html).toMatch(/&lt;i&gt;Brotli&lt;\/i&gt;/)
+    // Svelte escapes &, < and " in attributes but leaves >, ' and text
+    // quotes raw; every form below is inert in its context.
+    expect(html).toMatch(/href="\/a&quot;b&lt;c>\/"/)
+    expect(html).toMatch(/build-name">&lt;script>"x"&lt;\/script>&amp;'</)
+    expect(html).toMatch(/&lt;i>Brotli&lt;\/i>/)
     expect(html).toMatch(/1\.00 MB/)
     expect(html).toContain('\\u003c/script>')
     expect(html).not.toMatch(/<i>/)
@@ -178,13 +192,15 @@ describe('scanBuilds and generateHomepage', () => {
   })
 
   test('renderBuildsPage renders empty state without error icon and resolves themes', () => {
-    const html = renderBuildsPage({
-      builds: [],
-      server: { ...TEST_SERVER, targetDir: root },
-      targetDir: root,
-      hasRootBuild: false,
-      theme: resolveTheme('unknown-theme'),
-    })
+    const html = normalizeHtml(
+      renderBuildsPage({
+        builds: [],
+        server: { ...TEST_SERVER, targetDir: root },
+        targetDir: root,
+        hasRootBuild: false,
+        theme: resolveTheme('unknown-theme'),
+      }),
+    )
     expect(html).toContain('No Unity WebGL builds found in this directory.')
     expect(html).toContain('--bg-window: #383838')
     expect(html).not.toContain('helpbox-icon is-error')
@@ -372,23 +388,25 @@ describe('scanBuilds and generateHomepage', () => {
 
 describe('renderBuildsPage hardening contracts', () => {
   function renderPage(): string {
-    return renderBuildsPage({
-      builds: [
-        {
-          name: 'plain',
-          path: '/plain/',
-          size: 100,
-          compressionType: 'Uncompressed',
-          modifiedAt: '2026-12-09T00:00:00.000Z',
-          multithreaded: false,
-          artifacts: [],
-          warnings: [],
-        },
-      ],
-      server: { ...TEST_SERVER, targetDir: root },
-      targetDir: root,
-      hasRootBuild: false,
-    })
+    return normalizeHtml(
+      renderBuildsPage({
+        builds: [
+          {
+            name: 'plain',
+            path: '/plain/',
+            size: 100,
+            compressionType: 'Uncompressed',
+            modifiedAt: '2026-12-09T00:00:00.000Z',
+            multithreaded: false,
+            artifacts: [],
+            warnings: [],
+          },
+        ],
+        server: { ...TEST_SERVER, targetDir: root },
+        targetDir: root,
+        hasRootBuild: false,
+      }),
+    )
   }
 
   test('boot scripts apply the saved split in <head> and re-sync after the splitter', () => {
@@ -443,12 +461,14 @@ describe('renderBuildsPage interaction hardening markup', () => {
   }
 
   function renderPage(builds: readonly (typeof pageBuild)[]): string {
-    return renderBuildsPage({
-      builds,
-      server: { ...TEST_SERVER, targetDir: root },
-      targetDir: root,
-      hasRootBuild: false,
-    })
+    return normalizeHtml(
+      renderBuildsPage({
+        builds,
+        server: { ...TEST_SERVER, targetDir: root },
+        targetDir: root,
+        hasRootBuild: false,
+      }),
+    )
   }
 
   /** Extracts a tag's attribute text starting at the given id. */

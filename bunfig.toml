@@ -8,6 +8,7 @@ ignorePatterns = [
   ".agents/",
   ".vibe/",
   "src/ui/assets.generated.ts",
+  "src/ui/ssr.generated.js",
 ]
 
 [fmt]
@@ -25,4 +26,6 @@ ignorePatterns = [
   ".vibe/",
   "README.md",
   "src/ui/assets.generated.ts",
+  "src/ui/ssr.generated.js",
+  "src/**/*.svelte",
 ]

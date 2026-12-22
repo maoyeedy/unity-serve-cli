@@ -48,3 +48,18 @@ export interface InitialUiState {
   builds: BuildInfo[]
   server: ServerInfoPayload
 }
+
+/**
+ * Props for the server-rendered App component. The boot tag is the escaped
+ * inline boot script embedded right after the splitter so pre-init observers
+ * see the effective split; the client mount passes an empty string because
+ * the script has already run by then.
+ */
+export interface SsrAppProps {
+  builds: readonly BuildInfo[]
+  selectedPath: string | null
+  server: ServerInfoPayload
+  targetDir: string
+  hasRootBuild: boolean
+  bootTag: string
+}

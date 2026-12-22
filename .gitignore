@@ -27,6 +27,7 @@ pnpm-debug.log*
 
 Builds/*
 dist/
+dist-ui-ssr/
 repomix-output.xml
 
 # Local reports and notes
