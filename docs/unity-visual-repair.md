@@ -1,6 +1,6 @@
 # Unity Editor visual repair
 
-Status: implemented and verified locally on `2.0` at 2026-12-20 UTC. This is a process record, not a release announcement. The canonical token and interaction contract remains `DESIGN.md`.
+Status: implemented and verified on `feat/serve-2-rework` at 2026-12-20 UTC; branch pushed 2026-12-22. This is a process record, not a release announcement. The canonical token and interaction contract remains `DESIGN.md`.
 
 ## Reported problem
 
@@ -49,4 +49,4 @@ I reproduced the exact one-build page at 1280x1440 before editing. The first fon
 
 Screen readers, browser zoom, forced colors, Firefox, WebKit, real mobile devices, native tooltip styling, non-WebKit scrollbars, and non-ASCII font fallback remain unverified.
 
-The work is local on `2.0`. `origin/2.0` is gone. No push, pull request, master merge, tag, GitHub release, or npm publication was attempted.
+The work is pushed as `feat/serve-2-rework` (2026-12-22); `origin/2.0` was deleted earlier and was not recreated. No pull request, master merge, tag, GitHub release, or npm publication has been attempted.

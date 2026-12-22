@@ -1,6 +1,6 @@
 # unity-serve 2.0 Milestones
 
-This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `master` until every pre-release checkbox below is complete and verified. External release execution is listed separately and happens only after that gate.
+This branch (`feat/serve-2-rework`) is the new baseline for the 2.0 rework. Do not merge to `master` until every pre-release checkbox below is complete and verified. External release execution is listed separately and happens only after that gate.
 
 ## Architecture & Locked Decisions
 
@@ -56,7 +56,7 @@ This branch (`2.0`) is the new baseline for the 2.0 rework. Do not merge to `mas
 - [x] Implement Unity empty state when no builds are found (centered 12px text, no error icon).
 - [x] Support responsive single-pane collapse on narrow viewports and pass all `frontend-design` review and accessibility gates.
 
-Implementation integration: squash-land each hardening worktree into `2.0` as one Conventional Commit per workstream and run the full gate after every landing. This integration is part of the pre-release work and must finish before the M6a/M6b boxes can be checked.
+Implementation integration: squash-land each hardening worktree into `feat/serve-2-rework` as one Conventional Commit per workstream and run the full gate after every landing. This integration is part of the pre-release work and must finish before the M6a/M6b boxes can be checked.
 
 ### M6a -- Layout, State & Runtime Hardening (Done)
 
@@ -74,7 +74,7 @@ Implementation integration: squash-land each hardening worktree into `2.0` as on
 - [x] Enforce UTF-8 byte budgets during the build: boot JavaScript <= 4 KiB, client JavaScript <= 32 KiB, layout CSS <= 16 KiB, each theme <= 8 KiB, font CSS <= 24 KiB, generated assets <= 64 KiB, and the minified Node CLI <= 192 KiB (1 KiB = 1024 bytes).
 - [x] Keep `bun run check` as the single local gate and retain clean-checkout CI plus `git diff --exit-code` for stale generated artifacts. Any live throughput measurement is informational only.
 
-Verification evidence (2026-12-20 UTC, integrated `2.0` with the Unity visual repair): `bun run check` passed 304 tests with one Windows child-signal skip, 0 failures, and 1,537 assertions. Final bytes: boot 1,184/4,096; client 19,401/32,768; layout 13,542/16,384; largest theme 1,215/8,192; font CSS 22,982/24,576; generated assets 63,042/65,536; CLI 145,328/196,608. Consecutive UI builds were byte-identical. Fresh 1440x900 and 390x844 Chromium captures had no overflow, console/request failures, or external requests; CDP confirmed embedded Inter 400/600 and identical pre/post-font pane geometry. `Assets/Screenshot.png` was recaptured from this revision. A clean SSE probe stayed `Up to date`, splitter keyboard/resize behavior passed, and a real SSE artifact update preserved the focused Artifacts region at `scrollLeft = 200` on the 390px layout.
+Verification evidence (2026-12-20 UTC, integrated `feat/serve-2-rework` with the Unity visual repair): `bun run check` passed 304 tests with one Windows child-signal skip, 0 failures, and 1,537 assertions. Final bytes: boot 1,184/4,096; client 19,401/32,768; layout 13,542/16,384; largest theme 1,215/8,192; font CSS 22,982/24,576; generated assets 63,042/65,536; CLI 145,328/196,608. Consecutive UI builds were byte-identical. Fresh 1440x900 and 390x844 Chromium captures had no overflow, console/request failures, or external requests; CDP confirmed embedded Inter 400/600 and identical pre/post-font pane geometry. `Assets/Screenshot.png` was recaptured from this revision. A clean SSE probe stayed `Up to date`, splitter keyboard/resize behavior passed, and a real SSE artifact update preserved the focused Artifacts region at `scrollLeft = 200` on the 390px layout.
 
 ### M7 -- Docs, Repo Settings & 2.0 Release (Final Step)
 
@@ -82,12 +82,12 @@ Pre-release checkboxes:
 
 - [x] Update `README.md` and `CLAUDE.md` to reflect the completed 2.0 architecture, CLI flags, env vars, UI, verification, and release flow.
 - [x] Capture a fresh integrated 2.0 screenshot to `Assets/Screenshot.png`.
-- [x] Bump `package.json` to `2.0.0`, regenerate the lockfile if needed, and pass `bun run check` on integrated `2.0`. Clean-checkout CI is required at the PR gate below.
+- [x] Bump `package.json` to `2.0.0`, regenerate the lockfile if needed, and pass `bun run check` on integrated `feat/serve-2-rework`. Clean-checkout CI is required at the PR gate below.
 - [x] Review GitHub description/topics/homepage and verify the `NPM_TOKEN` secret plus provenance-enabled publish workflow.
 
 Release execution (external actions, only after every pre-release checkbox in M6a, M6b, and M7 is checked):
 
-1. Push `2.0`, open a pull request to `master`, and squash-merge only after clean-checkout CI passes.
+1. `feat/serve-2-rework` is pushed (2026-12-22); open a pull request to `master`, and squash-merge only after clean-checkout CI passes.
 2. Tag the merged `master` commit as `v2.0.0`, push the tag, and create the GitHub Release.
 3. Let the release workflow publish `unity-serve@2.0.0` with provenance, then verify the npm version, tarball contents, tag, and release.
 
