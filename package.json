@@ -1,6 +1,6 @@
 {
   "name": "lanyard-webgl",
-  "version": "2.0.0-rc.1",
+  "version": "2.0.0",
   "description": "Local server for Unity WebGL builds, on this PC and your network",
   "repository": {
     "type": "git",

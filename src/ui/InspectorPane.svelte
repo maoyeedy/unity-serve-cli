@@ -93,14 +93,16 @@
     {#if selected === null}
       <div class="k-empty"><Icon name="package" /><p class="k-note">Select a build to inspect its artifacts and headers.</p></div>
     {:else}
+      <!-- A rebuild can add a file row or a warning. Actions comes before the
+           files and warnings come last, so neither moves Launch Build. -->
       <div class="k-stack">
+        {@render section('info', 'Build Info', info, selected)}
+        {@render section('actions', 'Actions', actions, selected)}
+        {@render section('artifacts', 'Artifacts', artifacts, selected)}
+        <div class="u-headers">{@render section('headers', 'Server Headers', headers, selected)}</div>
         {#each selected.warnings as warning}
           <div class={['k-callout', warning.severity === 'warning' ? 'is-warn' : 'is-info']} role="note"><Icon name={warning.severity === 'warning' ? 'warning' : 'info'} /><span>{warning.message}</span></div>
         {/each}
-        {@render section('info', 'Build Info', info, selected)}
-        {@render section('artifacts', 'Artifacts', artifacts, selected)}
-        <div class="u-headers">{@render section('headers', 'Server Headers', headers, selected)}</div>
-        {@render section('actions', 'Actions', actions, selected)}
       </div>
     {/if}
   </div>

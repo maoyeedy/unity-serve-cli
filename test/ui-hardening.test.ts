@@ -9,6 +9,7 @@ import {
   DEFAULT_SORT,
   filterAndSortBuilds,
   effectiveSplitPct,
+  exampleCommand,
   foldoutKeyAction,
   formatModifiedAt,
   nextSelectionIndex,
@@ -26,7 +27,7 @@ import type {
   SortState,
 } from '../src/ui/types.ts'
 import type { FreshnessPresentation } from '../src/ui/format.ts'
-import { escapeInlineScript } from '../src/ui/render.ts'
+import { escapeInlineScript, renderBuildsPage } from '../src/ui/render.ts'
 
 describe('formatModifiedAt renders the local time of this PC', () => {
   // [fixed timezone, instant, wall time there]
@@ -485,6 +486,72 @@ describe('foldoutKeyAction maps arrow keys to details transitions', () => {
   for (const [key, open, expected] of cases) {
     test(`foldoutKeyAction(${JSON.stringify(key)}, ${open}) === ${expected}`, () => {
       expect(foldoutKeyAction(key, open)).toBe(expected)
+    })
+  }
+})
+
+describe('the example command names the release channel of the version', () => {
+  const cases: ReadonlyArray<readonly [string, string]> = [
+    ['2.0.0', 'npx lanyard-webgl "path/to/Builds"'],
+    ['2.1.0-rc.1', 'npx lanyard-webgl@next "path/to/Builds"'],
+  ]
+  for (const [version, expected] of cases) {
+    test(`${version} -> ${expected}`, () => {
+      expect(exampleCommand(version)).toBe(expected)
+    })
+  }
+})
+
+describe('nothing a rebuild adds to a build comes before Launch Build', () => {
+  const html = renderBuildsPage({
+    builds: [
+      {
+        name: 'game',
+        path: '/game/',
+        size: 10,
+        compressionType: 'Brotli',
+        modifiedAt: '2026-12-01T00:00:00.000Z',
+        multithreaded: true,
+        artifacts: [
+          {
+            name: 'game.worker.js',
+            kind: 'other',
+            size: 10,
+            encoding: null,
+          },
+        ],
+        warnings: [
+          {
+            code: 'mt-disabled',
+            severity: 'warning',
+            message: 'FAULT-TEXT',
+          },
+        ],
+      },
+    ],
+    server: {
+      name: 'lanyard',
+      hostname: 'localhost',
+      port: 8080,
+      targetDir: 'Builds',
+      lanUrls: [],
+      version: '2.0.0',
+      localUrl: 'http://localhost:8080/',
+      enableCORS: false,
+      enableWasmMultithreading: false,
+    },
+    targetDir: 'Builds',
+    hasRootBuild: false,
+  }).split('<script id="lanyard-state"')[0]!
+  const launch = html.indexOf('data-action="launch"')
+  const added = {
+    'a file row': html.indexOf('class="u-art-file'),
+    'a warning': html.indexOf('<span>FAULT-TEXT'),
+  }
+  for (const [what, at] of Object.entries(added)) {
+    test(what, () => {
+      expect(launch).toBeGreaterThan(-1)
+      expect(at).toBeGreaterThan(launch)
     })
   }
 })

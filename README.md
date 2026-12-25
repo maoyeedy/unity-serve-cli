@@ -2,9 +2,10 @@
 
 Local server for Unity WebGL builds, on this PC and your network. For anyone who wants to try a build without setting up a web server.
 
+[![npm](https://img.shields.io/npm/v/lanyard-webgl)](https://www.npmjs.com/package/lanyard-webgl)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 
-![The lanyard build browser listing three WebGL builds](docs/images/screenshot.png)
+![The lanyard page listing five WebGL builds, with the files and headers of the selected one](docs/images/screenshot.png)
 
 Common static servers send WebGL builds without the headers Unity needs. With no configuration:
 
@@ -19,9 +20,9 @@ Formerly published as `unity-serve`.
 ## Start
 
 ```shell
-npx lanyard-webgl@next Builds
+npx lanyard-webgl Builds
 # or, with Bun
-bunx lanyard-webgl@next Builds
+bunx lanyard-webgl Builds
 ```
 
 Then open http://localhost:8080. `Builds` is a folder that holds WebGL builds, or one build. Without it, the current folder is served, so you can also run it inside a build.
@@ -29,7 +30,7 @@ Then open http://localhost:8080. `Builds` is a folder that holds WebGL builds, o
 To install the `lanyard` command:
 
 ```shell
-npm install -g lanyard-webgl@next
+npm install -g lanyard-webgl
 lanyard Builds
 ```
 
@@ -37,7 +38,9 @@ It needs Node.js 22.12.0 or later, and also runs on Bun.
 
 ## What it does
 
-- Lists every build in the folder, with search, sorting, file sizes and warnings.
+- Lists every build in the folder, with search, sorting, sizes and dates.
+- Shows the files, compression and response headers of each build, and warns about setups that will not run.
+- Launches a build in a new tab, or copies its URL.
 - Updates the list while you rebuild.
 - Runs a single build at `/` when you point it at one. The list stays at `/__builds/`.
 - Works offline: the page loads nothing from other sites.
@@ -63,7 +66,9 @@ A flag overrides its environment variable, which overrides the default. `ENABLE_
 ## Good to know
 
 - This is a development server. It has no authentication and no HTTPS, so do not put it on the internet.
-- By default only this PC can reach it. With `-H 0.0.0.0`, anyone on your network can read the served folder: use it on a network you trust.
+- By default only this PC can reach it.
+- `-H 0.0.0.0` lets everyone on your network open every build and read the other files in the served folder. There are no private links: use it only on a network you trust.
+- Over plain HTTP, other devices may refuse Brotli builds, and multithreaded builds run only on this PC.
 - Files and folders whose name starts with a dot are never served. `node_modules`, `Library`, `Temp` and `Obj` are served only inside a build.
 - Other devices see the served folder's name, not its full path.
 - A wrong option or a missing folder exits with code 1.
