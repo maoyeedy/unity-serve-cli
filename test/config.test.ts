@@ -13,7 +13,7 @@ const DEFAULTS: ServerConfig = {
 
 type Overrides = Partial<ServerConfig> & { open?: boolean }
 
-const HELP = /unity-serve --help/
+const HELP = /lanyard --help/
 
 function serve(argv: readonly string[], env: NodeJS.ProcessEnv = {}) {
   const command = parseCli(argv, env)
@@ -252,10 +252,8 @@ describe('parseCli', () => {
       },
     )
     for (const text of texts) {
-      expect(text).toContain('unity-serve 9.9.9')
-      expect(text).toMatch(
-        /^Usage\n {2}unity-serve \[options\] \[directory\]$/m,
-      )
+      expect(text).toContain('Lanyard 9.9.9')
+      expect(text).toMatch(/^Usage\n {2}lanyard \[options\] \[directory\]$/m)
       for (const expected of [
         '-p, --port <port>',
         '-H, --host <host>',

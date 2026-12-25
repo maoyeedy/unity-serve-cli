@@ -9,7 +9,9 @@ export interface ServerConfig {
   enableWasmMultithreading: boolean
 }
 
-export const CLI_NAME: string = packageJson.name
+export const PRODUCT_NAME = 'Lanyard'
+/** The installed command; the npm package is named lanyard-webgl. */
+export const CLI_NAME = 'lanyard'
 export const VERSION: string = packageJson.version
 
 /**
@@ -297,7 +299,7 @@ export function renderHelp(version: string): string {
   const exampleWidth = Math.max(...EXAMPLES.map(([command]) => command.length))
 
   return [
-    `${CLI_NAME} ${version}`,
+    `${PRODUCT_NAME} ${version}`,
     packageJson.description,
     '',
     'Usage',

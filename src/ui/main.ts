@@ -3,7 +3,7 @@ import App from './App.svelte'
 import type { InitialUiState } from './types.ts'
 
 function readInitialState(): InitialUiState | null {
-  const node = document.getElementById('unity-serve-state')
+  const node = document.getElementById('lanyard-state')
   if (!node?.textContent) return null
   try {
     return JSON.parse(node.textContent) as InitialUiState

@@ -28,7 +28,7 @@ import {
 } from './helpers.ts'
 
 const HTTP_URL = /http:\/\/\S+/g
-const HELP = /unity-serve --help/
+const HELP = /lanyard --help/
 
 let outer: string
 /** A directory that holds two builds. */
@@ -494,7 +494,7 @@ describe('CLI process', () => {
       expect(code).toBe(1)
       expect(stdout).toBe('')
       expect(stderr).toMatch(message)
-      expect(stderr).toMatch(/^unity-serve: /)
+      expect(stderr).toMatch(/^lanyard: /)
     })
   }
 

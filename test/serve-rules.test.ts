@@ -154,7 +154,7 @@ test('files of a served drive root are not forbidden', async () => {
   const file = fileURLToPath(new URL('../package.json', import.meta.url))
   const drive = parse(file).root
   const app = createApp(config({ targetDir: drive }))
-  const missing = await app.request('/unity-serve-missing-file.txt')
+  const missing = await app.request('/lanyard-missing-file.txt')
   expect(missing.status).toBe(404)
   const segments = relative(drive, file).split(sep)
   // The checkout may sit below a folder that is hidden from a served drive.

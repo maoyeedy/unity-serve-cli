@@ -364,7 +364,7 @@
 </script>
 
 <div class="app-shell">
-  <header class="window-tabs"><div class="window-tab is-active"><h1 class="window-tab-title">Build Browser</h1></div></header>
+  <header class="window-tabs"><div class="window-tab is-active"><h1 class="window-tab-title">Lanyard</h1></div></header>
   <header class="toolbar">
     <div class="toolbar-group"><button id="refresh-btn" type="button" class="btn control" title={refreshGate.busy ? REFRESH_BUSY_TITLE : REFRESH_IDLE_TITLE} aria-disabled={refreshGate.busy ? 'true' : undefined} aria-busy={refreshGate.busy ? 'true' : undefined} onclick={() => void refreshAll()}>Refresh</button></div>
     <div class="toolbar-controls"><select id="sort-select" class="select control" aria-label="Sort builds" onchange={handleSortChange}><option value="name" selected>Sort: Name</option><option value="modified">Sort: Modified</option><option value="size">Sort: Size</option></select><input id="search-input" type="search" class="input control" placeholder="Filter builds (Ctrl+F)" aria-label="Filter builds" bind:value={query} bind:this={searchInputEl} onkeydown={handleSearchKeydown} /></div>

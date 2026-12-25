@@ -18,7 +18,7 @@ import type { ServerConfig } from '../src/config.ts'
  * are created in beforeAll.
  */
 function probeSymlinks(): boolean {
-  const dir = mkdtempSync(join(tmpdir(), 'unity-serve-symlink-probe-'))
+  const dir = mkdtempSync(join(tmpdir(), 'lanyard-symlink-probe-'))
   try {
     mkdirSync(join(dir, 'real'))
     writeFileSync(join(dir, 'real', 'f.txt'), 'x')
@@ -49,7 +49,7 @@ function makeApp(overrides: Partial<ServerConfig> = {}) {
 }
 
 beforeAll(async () => {
-  outer = await mkdtemp(join(tmpdir(), 'unity-serve-static-'))
+  outer = await mkdtemp(join(tmpdir(), 'lanyard-static-'))
   root = join(outer, 'site')
   await mkdir(join(root, 'b1', 'Build'), { recursive: true })
   await writeFile(join(root, 'b1', 'index.html'), '<html>B1-INDEX</html>')

@@ -74,7 +74,9 @@ export function filterAndSortBuilds(
   return filtered
 }
 
-export const SPLIT_STORAGE_KEY = 'unity-serve.split'
+export const SPLIT_STORAGE_KEY = 'lanyard.split'
+/** The key used while the tool was named unity-serve. */
+export const LEGACY_SPLIT_STORAGE_KEY = 'unity-serve.split'
 export const SPLIT_MIN_PCT = 25
 export const SPLIT_MAX_PCT = 75
 export const SPLIT_DEFAULT_PCT = 55

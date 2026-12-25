@@ -119,7 +119,7 @@ async function buildClientBundle(): Promise<string> {
       lib: {
         entry: join(ROOT, 'src', 'ui', 'main.ts'),
         formats: ['iife'],
-        name: 'UnityServeUI',
+        name: 'LanyardUI',
         fileName: () => 'client.js',
       },
       outDir,

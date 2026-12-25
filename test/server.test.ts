@@ -50,7 +50,7 @@ async function decodeBody(
 }
 
 beforeAll(async () => {
-  outer = await mkdtemp(join(tmpdir(), 'unity-serve-'))
+  outer = await mkdtemp(join(tmpdir(), 'lanyard-'))
   root = join(outer, 'site')
   await makeBuild(join(root, 'b1'), 'a.wasm.br')
   for (const name of [
@@ -88,7 +88,7 @@ afterAll(async () => {
   await rm(outer, { recursive: true, force: true })
 })
 
-describe('unity-serve HTTP app (in-process)', () => {
+describe('lanyard HTTP app (in-process)', () => {
   test('Unity content type, Content-Encoding, and default CORS off per file suffix', async () => {
     const app = makeApp()
     const cases: ReadonlyArray<readonly [string, string, string | null]> = [
@@ -310,7 +310,7 @@ describe('unity-serve HTTP app (in-process)', () => {
   })
 })
 
-describe('unity-serve CLI and runtime lifecycle', () => {
+describe('lanyard CLI and runtime lifecycle', () => {
   test('server moves to the next port when the requested one is busy', async () => {
     const blocker = createServer()
     await new Promise<void>((resolve) =>

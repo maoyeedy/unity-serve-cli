@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { computeBootSplit, parseSavedSplit } from '../src/ui/boot.ts'
+import {
+  computeBootSplit,
+  parseSavedSplit,
+  readSavedSplit,
+} from '../src/ui/boot.ts'
 
 describe('parseSavedSplit falls back and clamps the saved request', () => {
   const cases: ReadonlyArray<readonly [string | null, number]> = [
@@ -48,4 +52,29 @@ describe('computeBootSplit clamps the effective split pre-paint', () => {
     const result = computeBootSplit('75', 798, false)
     expect(result.effective * 100).toBe(Math.round(result.effective * 100))
   })
+})
+
+describe('a split saved by unity-serve carries over once', () => {
+  const cases: ReadonlyArray<
+    readonly [string, Record<string, string>, string | null]
+  > = [
+    ['only the old key', { 'unity-serve.split': '40' }, '40'],
+    [
+      'the new key wins',
+      { 'unity-serve.split': '40', 'lanyard.split': '60' },
+      '60',
+    ],
+    ['neither key', {}, null],
+  ]
+  for (const [name, initial, expected] of cases) {
+    test(name, () => {
+      const items = new Map(Object.entries(initial))
+      const store = {
+        getItem: (key: string) => items.get(key) ?? null,
+        setItem: (key: string, value: string) => void items.set(key, value),
+      }
+      expect(readSavedSplit(() => store)).toBe(expected)
+      expect(items.get('lanyard.split') ?? null).toBe(expected)
+    })
+  }
 })

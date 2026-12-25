@@ -1,6 +1,7 @@
 import {
   clampSplitPct,
   effectiveSplitPct,
+  LEGACY_SPLIT_STORAGE_KEY,
   NARROW_VIEWPORT_MAX_PX,
   SPLIT_DEFAULT_PCT,
   SPLIT_MAX_PCT,
@@ -39,9 +40,18 @@ export function computeBootSplit(
   return { requested, effective: Math.round(raw * 100) / 100 }
 }
 
-function readSavedSplit(): string | null {
+/** Reads the saved split, moving one saved under the old key to the new key. */
+export function readSavedSplit(
+  storage: () => Pick<Storage, 'getItem' | 'setItem'> = () =>
+    window.localStorage,
+): string | null {
   try {
-    return window.localStorage.getItem(SPLIT_STORAGE_KEY)
+    const store = storage()
+    const saved = store.getItem(SPLIT_STORAGE_KEY)
+    if (saved !== null) return saved
+    const legacy = store.getItem(LEGACY_SPLIT_STORAGE_KEY)
+    if (legacy !== null) store.setItem(SPLIT_STORAGE_KEY, legacy)
+    return legacy
   } catch {
     return null
   }

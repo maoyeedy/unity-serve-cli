@@ -1,10 +1,14 @@
 {
-  "name": "unity-serve",
-  "version": "2.0.0",
-  "description": "Server for Unity WebGL builds",
+  "name": "lanyard-webgl",
+  "version": "2.0.0-rc.1",
+  "description": "Local server for Unity WebGL builds, on this PC and your network",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/maoyeedy/unity-serve-cli.git"
+    "url": "git+https://github.com/maoyeedy/lanyard-webgl.git"
+  },
+  "homepage": "https://github.com/maoyeedy/lanyard-webgl#readme",
+  "bugs": {
+    "url": "https://github.com/maoyeedy/lanyard-webgl/issues"
   },
   "main": "dist/cli.js",
   "type": "module",
@@ -13,7 +17,7 @@
     "node": ">=22.12.0"
   },
   "bin": {
-    "unity-serve": "./dist/cli.js"
+    "lanyard": "./dist/cli.js"
   },
   "files": [
     "dist/cli.js",
@@ -38,10 +42,16 @@
   },
   "keywords": [
     "unity",
+    "unity3d",
+    "unity-webgl",
     "webgl",
-    "server",
-    "serve",
-    "static"
+    "wasm",
+    "brotli",
+    "gzip",
+    "local server",
+    "static server",
+    "dev server",
+    "lan"
   ],
   "author": "Maoyeedy",
   "license": "MIT",

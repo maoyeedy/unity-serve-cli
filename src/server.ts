@@ -6,7 +6,13 @@ import { createConnection, createServer as createNetServer } from 'node:net'
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os'
 import { createAdaptorServer } from '@hono/node-server'
 import { getRuntimeKey } from 'hono/adapter'
-import { CLI_NAME, CliError, type ServerConfig, VERSION } from './config.ts'
+import {
+  CLI_NAME,
+  CliError,
+  PRODUCT_NAME,
+  type ServerConfig,
+  VERSION,
+} from './config.ts'
 import { type BuildInfo, scanBuilds } from './scanner.ts'
 
 export interface FetchApp {
@@ -421,7 +427,7 @@ export function formatStartupSummary(
   if (config.enableWasmMultithreading) activeHeaders.push('COOP/COEP/CORP')
   if (config.enableCORS) activeHeaders.push('CORS')
 
-  const lines: string[] = [style.bold(`${CLI_NAME} ${VERSION}`), '']
+  const lines: string[] = [style.bold(`${PRODUCT_NAME} ${VERSION}`), '']
   const row = (
     label: string,
     value: string,
