@@ -6,6 +6,14 @@ Local server for Unity WebGL builds, on this PC and your network. For anyone who
 
 ![The Lanyard build browser listing three WebGL builds](docs/images/screenshot.png)
 
+Common static servers send WebGL builds without the headers Unity needs. With no configuration:
+
+| | Lanyard | `sirv-cli` | `serve` | `http-server` |
+| --- | --- | --- | --- | --- |
+| Brotli and Gzip builds start | Yes | Yes | No | No |
+| Headers for multithreaded builds | Yes | No | No | No |
+| A page that lists your builds | Yes | No | No | No |
+
 Formerly published as `unity-serve`.
 
 ## Start
@@ -16,7 +24,7 @@ npx lanyard-webgl@next Builds
 bunx lanyard-webgl@next Builds
 ```
 
-Then open http://localhost:8080. `Builds` is a folder that holds WebGL builds, or one build. Without it, the current folder is served.
+Then open http://localhost:8080. `Builds` is a folder that holds WebGL builds, or one build. Without it, the current folder is served, so you can also run it inside a build.
 
 To install the `lanyard` command:
 
@@ -29,7 +37,6 @@ It needs Node.js 22.12.0 or later, and also runs on Bun.
 
 ## What it does
 
-- Sends the headers WebGL builds expect: Brotli and Gzip encoding, cross-origin isolation, range requests and caching.
 - Lists every build in the folder, with search, sorting, file sizes and warnings.
 - Updates the list while you rebuild.
 - Runs a single build at `/` when you point it at one. The list stays at `/__builds/`.
