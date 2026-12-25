@@ -13,7 +13,10 @@ export interface BuildArtifact {
 }
 
 export type BuildWarningCode =
-  'mt-disabled' | 'brotli-non-localhost' | 'uncompressed-large'
+  | 'mt-disabled'
+  | 'mt-non-localhost'
+  | 'brotli-non-localhost'
+  | 'uncompressed-large'
 
 export interface BuildWarning {
   code: BuildWarningCode
@@ -309,10 +312,16 @@ export function computeBuildWarnings(
         'Build is multithreaded, but COOP/COEP headers are disabled (--no-mt).',
     })
   }
-  if (
-    build.compressionType === 'Brotli' &&
-    !LOOPBACK_HOSTS.has(context.hostname.toLowerCase())
-  ) {
+  const network = !LOOPBACK_HOSTS.has(context.hostname.toLowerCase())
+  if (build.multithreaded && network) {
+    warnings.push({
+      code: 'mt-non-localhost',
+      severity: 'warning',
+      message:
+        'Build is multithreaded, which needs HTTPS on other devices; over HTTP it runs only through localhost.',
+    })
+  }
+  if (build.compressionType === 'Brotli' && network) {
     warnings.push({
       code: 'brotli-non-localhost',
       severity: 'warning',

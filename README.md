@@ -51,7 +51,7 @@ lanyard [options] [directory]
 | `-v, --version` | | Print the version. |
 | `-h, --help` | | Print help. |
 
-A flag overrides its environment variable, which overrides the default. `NO_COLOR` disables colored output and `FORCE_COLOR` keeps it.
+A flag overrides its environment variable, which overrides the default. `ENABLE_CORS` and `ENABLE_WASM_MULTITHREADING` take `true` or `false`; any other value is an error. `NO_COLOR` disables colored output and `FORCE_COLOR` keeps it.
 
 ## Good to know
 

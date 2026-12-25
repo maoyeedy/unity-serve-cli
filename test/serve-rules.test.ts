@@ -175,29 +175,38 @@ test('ignored folder names above the served folder hide nothing', async () => {
 })
 
 describe('port choice', () => {
-  async function holdLoopback(): Promise<{ port: number; close(): void }> {
+  async function holdLoopback(
+    host = '127.0.0.1',
+  ): Promise<{ port: number; close(): void } | null> {
     const holder = createServer()
-    await new Promise<void>((resolve) =>
-      holder.listen(0, '127.0.0.1', () => resolve()),
-    )
+    const listening = await new Promise<boolean>((resolve) => {
+      holder.once('error', () => resolve(false))
+      holder.listen(0, host, () => resolve(true))
+    })
+    if (!listening) return null
     const address = holder.address()
     const port = typeof address === 'object' && address ? address.port : 0
     return { port, close: () => holder.close() }
   }
 
-  test('a port held on 127.0.0.1 is busy for wildcard and localhost binds', async () => {
-    const holder = await holdLoopback()
-    try {
-      for (const host of ['localhost', '0.0.0.0', '::']) {
-        expect([host, await isPortTaken(host, holder.port)]).toEqual([
-          host,
-          true,
-        ])
+  test('a port held on either loopback address is busy for wildcard and localhost binds', async () => {
+    for (const held of ['127.0.0.1', '::1']) {
+      // A PC without IPv6 has nothing to hold on ::1.
+      const holder = await holdLoopback(held)
+      if (!holder) continue
+      try {
+        for (const host of ['localhost', '0.0.0.0', '::']) {
+          expect([held, host, await isPortTaken(host, holder.port)]).toEqual([
+            held,
+            host,
+            true,
+          ])
+        }
+      } finally {
+        holder.close()
       }
-      expect(await isPortTaken('localhost', 0)).toBe(false)
-    } finally {
-      holder.close()
     }
+    expect(await isPortTaken('localhost', 0)).toBe(false)
   })
 
   test('the default host answers on 127.0.0.1 and ::1', async () => {
@@ -270,6 +279,7 @@ describe('port choice', () => {
 
   test('the default host moves past a port held on 127.0.0.1', async () => {
     const holder = await holdLoopback()
+    if (!holder) throw new Error('cannot listen on 127.0.0.1')
     const running = await startServer(
       createApp(config()),
       config({ port: holder.port }),

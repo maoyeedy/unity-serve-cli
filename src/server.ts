@@ -150,8 +150,8 @@ const CONNECT_TIMEOUT_MS = 100
 
 /** The addresses a browser on this PC would reach a bind to this host on. */
 function addressesToCheck(hostname: string): readonly string[] {
-  if (hostname === '0.0.0.0') return ['127.0.0.1']
-  if (['localhost', '::', '[::]'].includes(hostname)) {
+  // A wildcard bind prints a localhost URL, which a browser may take to ::1.
+  if (['localhost', '0.0.0.0', '::', '[::]'].includes(hostname)) {
     return ['127.0.0.1', '::1']
   }
   return [hostname === '[::1]' ? '::1' : hostname]

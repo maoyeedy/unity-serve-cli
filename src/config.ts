@@ -226,6 +226,29 @@ function parseHost(raw: string, source: string): string {
   return raw
 }
 
+function parseTarget(raw: string | undefined): string {
+  if (raw === '') {
+    throw new CliError(
+      `Invalid value for directory: '' (expected a folder path)`,
+    )
+  }
+  return resolve(raw ?? '.')
+}
+
+function parseBoolean(
+  env: NodeJS.ProcessEnv,
+  variable: string,
+): boolean | null {
+  const raw = env[variable]
+  if (raw === undefined) return null
+  if (raw !== 'true' && raw !== 'false') {
+    throw new CliError(
+      `Invalid value for ${variable}: '${raw}' (expected true or false)`,
+    )
+  }
+  return raw === 'true'
+}
+
 /**
  * Resolves a value that a flag, an environment variable, or the default
  * supplies, in that order of precedence.
@@ -266,10 +289,13 @@ function resolveConfig(
   return {
     hostname: parseHost(hostname, hostSource),
     port: parsePort(port, portSource),
-    targetDir: resolve(target ?? '.'),
-    enableCORS: values.cors === true || env.ENABLE_CORS === 'true',
+    targetDir: parseTarget(target),
+    // A flag leaves its variable unread, as --port does.
+    enableCORS:
+      values.cors === true || (parseBoolean(env, 'ENABLE_CORS') ?? false),
     enableWasmMultithreading:
-      values['no-mt'] !== true && env.ENABLE_WASM_MULTITHREADING !== 'false',
+      values['no-mt'] !== true &&
+      (parseBoolean(env, 'ENABLE_WASM_MULTITHREADING') ?? true),
   }
 }
 

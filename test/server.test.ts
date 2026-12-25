@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
+import { request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -282,6 +283,21 @@ describe('lanyard HTTP app (in-process)', () => {
     }
   })
 
+  test('/__builds redirects to /__builds/ and keeps the query', async () => {
+    const app = makeApp()
+    for (const [path, location] of [
+      ['/__builds', '/__builds/'],
+      ['/__builds?q=a%20b&sort=size', '/__builds/?q=a%20b&sort=size'],
+    ] as const) {
+      const res = await app.request(path)
+      expect([path, res.status, res.headers.get('location')]).toEqual([
+        path,
+        301,
+        location,
+      ])
+    }
+  })
+
   test('builds added after app creation appear on / and /__builds/', async () => {
     const app = makeApp()
     // [^"]* tolerates the scoped-style hash classes Svelte adds to elements.
@@ -409,5 +425,54 @@ describe('lanyard CLI and runtime lifecycle', () => {
         s.stop()
       }
     },
+  )
+
+  test.skipIf(!existsSync(distCliEntry) && !process.env.CI)(
+    'built Node CLI closes the connection when a file is cut short during its download',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'unity-short-'))
+      const file = join(dir, 'big.data')
+      // Far more than the socket buffers hold, so most of it is still unread.
+      const size = 64 * 1024 * 1024
+      await writeFile(file, Buffer.alloc(size))
+      const s = await startServer(
+        dir,
+        {},
+        { command: 'node', entry: distCliEntry },
+      )
+      try {
+        const outcome = await new Promise<string>((resolve, reject) => {
+          const req = request(
+            { host: 'localhost', port: s.port, path: '/big.data' },
+            (res) => {
+              let received = 0
+              const timer = setTimeout(() => {
+                resolve('stalled')
+                req.destroy()
+              }, 5000)
+              res.once('data', () => {
+                res.pause()
+                truncate(file, 1024).then(() => res.resume(), reject)
+              })
+              res.on('data', (chunk: Buffer) => {
+                received += chunk.length
+              })
+              res.on('error', () => {})
+              res.on('close', () => {
+                clearTimeout(timer)
+                resolve(received < size ? 'closed short' : 'complete')
+              })
+            },
+          )
+          req.on('error', reject)
+          req.end()
+        })
+        expect(outcome).toBe('closed short')
+      } finally {
+        s.stop()
+        await rm(dir, { recursive: true, force: true })
+      }
+    },
+    20000,
   )
 })

@@ -114,6 +114,26 @@ async function isVisible(
   return isInside(buildReal, fileReal)
 }
 
+/**
+ * Closes the connection when the file ends early, as one cut short during its
+ * download does. Node would otherwise keep it open, with the client waiting
+ * for the rest of Content-Length.
+ */
+function closeOnShortRead(c: Context, length: number) {
+  const env = c.env as
+    { incoming?: { socket?: { destroy(): void } } } | undefined
+  let received = 0
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      received += chunk.byteLength
+      controller.enqueue(chunk)
+    },
+    flush() {
+      if (received < length) env?.incoming?.socket?.destroy()
+    },
+  })
+}
+
 export async function serveStaticFile(
   c: Context,
   pathname: string,
@@ -252,7 +272,10 @@ export async function serveStaticFile(
     const webStream = Readable.toWeb(
       nodeStream,
     ) as unknown as ReadableStream<Uint8Array>
-    return new Response(webStream, { status, headers })
+    return new Response(webStream.pipeThrough(closeOnShortRead(c, length)), {
+      status,
+      headers,
+    })
   } catch (err) {
     if (err instanceof HTTPException) throw err
     const code = (err as NodeJS.ErrnoException | undefined)?.code

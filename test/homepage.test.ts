@@ -214,6 +214,24 @@ describe('scanBuilds and generateHomepage', () => {
         expectedCodes: ['brotli-non-localhost'],
       },
       {
+        name: 'threads on the network',
+        build: { compressionType: 'Gzip', multithreaded: true, size: 1024 },
+        context: { enableWasmMultithreading: true, hostname: '0.0.0.0' },
+        expectedCodes: ['mt-non-localhost'],
+      },
+      {
+        name: 'threads on a LAN address',
+        build: { compressionType: 'Gzip', multithreaded: true, size: 1024 },
+        context: { enableWasmMultithreading: true, hostname: '192.168.1.5' },
+        expectedCodes: ['mt-non-localhost'],
+      },
+      {
+        name: 'threads on IPv6 loopback',
+        build: { compressionType: 'Gzip', multithreaded: true, size: 1024 },
+        context: { enableWasmMultithreading: true, hostname: '::1' },
+        expectedCodes: [],
+      },
+      {
         name: 'Uncompressed build >= 20 MB',
         build: {
           compressionType: 'Uncompressed',

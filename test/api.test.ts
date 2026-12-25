@@ -146,7 +146,10 @@ describe('JSON API and SSE endpoints', () => {
       'wasm',
       'other',
     ])
-    expect(alpha?.warnings.map((w) => w.code)).toEqual(['mt-disabled'])
+    expect(alpha?.warnings.map((w) => w.code)).toEqual([
+      'mt-disabled',
+      'mt-non-localhost',
+    ])
 
     const zeta = body.builds[1]
     expect(zeta?.compressionType).toBe('Brotli')

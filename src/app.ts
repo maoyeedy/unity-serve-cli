@@ -219,6 +219,11 @@ export function createApp(
     return renderPage(c, await buildListPayload(isLocalPeer(c)))
   })
 
+  const redirectToBuildsIndex = factory.createHandlers((c) => {
+    const { search } = new URL(c.req.url)
+    return c.redirect(`/__builds/${search}`, 301)
+  })
+
   const serveApiBuilds = factory.createHandlers(async (c) => {
     c.header('cache-control', 'no-store')
     return c.json(await buildListPayload(isLocalPeer(c)))
@@ -366,6 +371,7 @@ export function createApp(
 
   const routes = app
     .get('/', ...serveRoot)
+    .get('/__builds', ...redirectToBuildsIndex)
     .get('/__builds/', ...serveBuildsIndex)
     .get('/__api/builds', ...serveApiBuilds)
     .get('/__api/server', ...serveApiServer)
