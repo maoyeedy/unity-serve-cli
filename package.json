@@ -2,6 +2,10 @@
   "name": "unity-serve",
   "version": "2.0.0",
   "description": "Server for Unity WebGL builds",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maoyeedy/unity-serve-cli.git"
+  },
   "main": "dist/cli.js",
   "type": "module",
   "packageManager": "bun@1.5.0",
