@@ -1,8 +1,8 @@
-/* sync-kit sha256:c781b945904c761c7687a09d2ebe6d3d58845d105f29f4eab0acc52e50125b57 from unity-farm/scripts/sync-kit.ts; edit there, then sync */
+/* sync-kit sha256:2ab2b813204728ff54ded8e417eddab8fda4b12cb119b72e10ded867e5b6c376 from unity-farm/scripts/sync-kit.ts; edit there, then sync */
 // sync-kit.ts -- copy the design kit into a member, and check that the copies are untouched.
 // Usage: bun scripts/sync-kit.ts <member> [--check]      in the farm
 //        bun scripts/sync-kit.ts --check                 in a member, which gets its own copy
-// <member> is texel, unity-serve-cli or unitypackage-inspector, or a path to a clone of one.
+// <member> is texel, lanyard-webgl or unpackage, or a path to a clone of one.
 // The farm's --check fails on a copy that differs from the kit, edited or out of date. A member's
 // --check has no kit to compare with: it fails on a copy that no longer matches its recorded hash.
 
@@ -25,8 +25,8 @@ const TARGETS: Record<string, Target> = {
     svelte: "src/client/ui/kit",
     owned: ["src/client/ui/kit"],
   },
-  "unity-serve-cli": { css: "src/ui/kit", fonts: "src/ui/kit/fonts", svelte: "src/ui/kit", owned: ["src/ui/kit"] },
-  "unitypackage-inspector": {
+  "lanyard-webgl": { css: "src/ui/kit", fonts: "src/ui/kit/fonts", svelte: "src/ui/kit", owned: ["src/ui/kit"] },
+  "unpackage": {
     css: "packages/frontend/src/kit",
     fonts: "packages/frontend/src/kit/fonts",
     svelte: "packages/frontend/src/kit",
