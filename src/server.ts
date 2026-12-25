@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import type { Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { Server as HttpServer } from 'node:http'
-import { createServer as createNetServer } from 'node:net'
+import { createConnection, createServer as createNetServer } from 'node:net'
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os'
 import { createAdaptorServer } from '@hono/node-server'
 import { getRuntimeKey } from 'hono/adapter'
@@ -139,34 +139,48 @@ function listenNode(
   })
 }
 
-/** Loopback addresses that a bind to this host leaves open to another server. */
-function loopbacksToProbe(hostname: string): readonly string[] {
+/** How long a server on this PC gets to accept the busy-port check. */
+const CONNECT_TIMEOUT_MS = 100
+
+/** The addresses a browser on this PC would reach a bind to this host on. */
+function addressesToCheck(hostname: string): readonly string[] {
   if (hostname === '0.0.0.0') return ['127.0.0.1']
-  // localhost takes both, and :: may not take over IPv4.
   if (['localhost', '::', '[::]'].includes(hostname)) {
     return ['127.0.0.1', '::1']
   }
-  return []
+  return [hostname === '[::1]' ? '::1' : hostname]
+}
+
+// Connecting also finds a server on 0.0.0.0 or ::, which a trial bind of one
+// address does not on Windows.
+function answers(address: string, port: number): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    const socket = createConnection({ host: address, port })
+    const done = (answered: boolean) => {
+      clearTimeout(timer)
+      socket.destroy()
+      resolvePromise(answered)
+    }
+    // Windows retries a refused connection for seconds, so give up early.
+    const timer = setTimeout(done, CONNECT_TIMEOUT_MS, false)
+    socket.once('connect', () => done(true))
+    socket.once('error', () => done(false))
+  })
 }
 
 /**
- * Whether another server holds the port on a loopback address that this PC
- * would use to reach us, although listening on hostname itself could succeed.
+ * Whether another server answers on the port at an address that this PC would
+ * use to reach us, although listening on hostname itself could succeed.
  */
 export async function isPortTaken(
   hostname: string,
   port: number,
 ): Promise<boolean> {
   if (port === 0) return false
-  for (const address of loopbacksToProbe(hostname)) {
-    try {
-      await probeListen(address, port)
-    } catch (err) {
-      // Any other failure, such as no IPv6, is not a busy port.
-      if (isAddrInUse(err)) return true
-    }
-  }
-  return false
+  const found = await Promise.all(
+    addressesToCheck(hostname).map((address) => answers(address, port)),
+  )
+  return found.includes(true)
 }
 
 function reportBusyPort(
@@ -216,7 +230,10 @@ async function startBunServer(
   let port = config.port
   let hostVerified = false
   while (true) {
-    if (port < 65535 && (await isPortTaken(config.hostname, port))) {
+    if (await isPortTaken(config.hostname, port)) {
+      if (port >= 65535) {
+        throw listenError(new Error('EADDRINUSE'), config.hostname, port)
+      }
       reportBusyPort(stdout, port)
       port += 1
       continue
@@ -275,7 +292,10 @@ async function startNodeServer(
 
   let port = config.port
   while (true) {
-    if (port < 65535 && (await isPortTaken(config.hostname, port))) {
+    if (await isPortTaken(config.hostname, port)) {
+      if (port >= 65535) {
+        throw listenError(new Error('EADDRINUSE'), config.hostname, port)
+      }
       reportBusyPort(stdout, port)
       port += 1
       continue

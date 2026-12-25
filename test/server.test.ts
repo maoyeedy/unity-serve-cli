@@ -332,6 +332,29 @@ describe('unity-serve CLI and runtime lifecycle', () => {
     }
   })
 
+  for (const [other, host] of [
+    ['0.0.0.0', 'localhost'],
+    ['0.0.0.0', '127.0.0.1'],
+    ['::', 'localhost'],
+  ] as const) {
+    test(`a server on ${other} makes the port busy for --host ${host}`, async () => {
+      const blocker = createServer()
+      await new Promise<void>((resolve) =>
+        blocker.listen(0, other, () => resolve()),
+      )
+      const address = blocker.address()
+      const busy = typeof address === 'object' && address ? address.port : 0
+      let s: StartedServer | undefined
+      try {
+        s = await startServer(root, { HOST: host, PORT: String(busy) })
+        expect(s.port).toBe(busy + 1)
+      } finally {
+        s?.stop()
+        blocker.close()
+      }
+    })
+  }
+
   test('PORT=0 binds an ephemeral port on Bun', async () => {
     const s = await startServer(root, { PORT: '0' })
     try {

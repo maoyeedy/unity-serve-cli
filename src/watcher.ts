@@ -78,8 +78,13 @@ export function createBuildWatcher(
 
   let fsWatcher: FSWatcher | null = null
   let watched: string | null = null
+  // Set by a watch error until a later watch lasts one check, because the
+  // next watch can fail the same way.
+  let failing = false
+  let errored = false
   const arm = () => {
     fsWatcher?.close()
+    errored = false
     try {
       fsWatcher = watch(targetDir, { recursive: true }, onFsEvent)
     } catch {
@@ -92,8 +97,9 @@ export function createBuildWatcher(
       }
     }
     // Windows reports a deleted root as an error; the next check re-arms.
-    fsWatcher.on?.('error', () => {
-      watched = null
+    const armed = fsWatcher
+    armed.on?.('error', () => {
+      if (armed === fsWatcher) errored = true
     })
   }
   watched = rootIdentity()
@@ -102,17 +108,29 @@ export function createBuildWatcher(
   // A watch does not survive its root being deleted, so look for that.
   const rootCheck = setInterval(() => {
     const identity = rootIdentity()
-    const changed = identity !== watched
-    if (!changed && (identity === null || fsWatcher)) return
-    watched = identity
-    if (identity === null) {
-      fsWatcher?.close()
-      fsWatcher = null
-    } else {
+    if (identity !== watched) {
+      watched = identity
+      failing = false
+      if (identity === null) {
+        fsWatcher?.close()
+        fsWatcher = null
+      } else {
+        arm()
+      }
+      notify()
+    } else if (identity === null) {
+      return
+    } else if (errored) {
+      failing = true
       arm()
+    } else if (!fsWatcher) {
+      arm()
+      // Retrying a watch that still fails is not a change.
+      if (fsWatcher && !failing) notify()
+    } else if (failing) {
+      failing = false
+      notify()
     }
-    // Retrying a watch that still fails is not a change.
-    if (changed || fsWatcher) notify()
   }, rootCheckMs)
   rootCheck.unref()
 

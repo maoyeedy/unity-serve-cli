@@ -503,29 +503,32 @@ describe('CLI process', () => {
     expect(stderr).toMatch(HELP)
   })
 
-  test('a port that cannot be bound exits 1 with a one-line error', async () => {
-    const blocker = createServer()
-    await new Promise<void>((resolve) => {
-      // A port someone else already holds is just as busy.
-      blocker.once('error', () => resolve())
-      blocker.listen(65535, '127.0.0.1', () => resolve())
-    })
-    try {
-      const { code, stdout, stderr } = await runCli([
-        '-H',
-        '127.0.0.1',
-        '-p',
-        '65535',
-        root,
-      ])
-      expect(code).toBe(1)
-      expect(stdout).toBe('')
-      expect(stderr.split('\n').filter(Boolean)).toHaveLength(1)
-      expect(stderr).toMatch(/Cannot listen on 127\.0\.0\.1:65535/)
-    } finally {
-      blocker.close()
-    }
-  })
+  test.each(['127.0.0.1', '0.0.0.0'])(
+    'a port that %s holds at the top of the range exits 1 with a one-line error',
+    async (other) => {
+      const blocker = createServer()
+      await new Promise<void>((resolve) => {
+        // A port someone else already holds is just as busy.
+        blocker.once('error', () => resolve())
+        blocker.listen(65535, other, () => resolve())
+      })
+      try {
+        const { code, stdout, stderr } = await runCli([
+          '-H',
+          '127.0.0.1',
+          '-p',
+          '65535',
+          root,
+        ])
+        expect(code).toBe(1)
+        expect(stdout).toBe('')
+        expect(stderr.split('\n').filter(Boolean)).toHaveLength(1)
+        expect(stderr).toMatch(/Cannot listen on 127\.0\.0\.1:65535/)
+      } finally {
+        blocker.close()
+      }
+    },
+  )
 
   test.skipIf(!existsSync(distCliEntry) && !process.env.CI)(
     'the built Node CLI prints its version',
