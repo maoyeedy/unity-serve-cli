@@ -9,7 +9,7 @@ export interface ServerConfig {
   enableWasmMultithreading: boolean
 }
 
-export const PRODUCT_NAME = 'Lanyard'
+export const PRODUCT_NAME = 'lanyard'
 /** The installed command; the npm package is named lanyard-webgl. */
 export const CLI_NAME = 'lanyard'
 export const VERSION: string = packageJson.version

@@ -1,14 +1,14 @@
-# Lanyard
+# lanyard
 
 Local server for Unity WebGL builds, on this PC and your network. For anyone who wants to try a build without setting up a web server.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 
-![The Lanyard build browser listing three WebGL builds](docs/images/screenshot.png)
+![The lanyard build browser listing three WebGL builds](docs/images/screenshot.png)
 
 Common static servers send WebGL builds without the headers Unity needs. With no configuration:
 
-| | Lanyard | `sirv-cli` | `serve` | `http-server` |
+| | `lanyard` | `sirv-cli` | `serve` | `http-server` |
 | --- | --- | --- | --- | --- |
 | Brotli and Gzip builds start | Yes | Yes | No | No |
 | Headers for multithreaded builds | Yes | No | No | No |

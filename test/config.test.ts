@@ -306,7 +306,7 @@ describe('parseCli', () => {
       },
     )
     for (const text of texts) {
-      expect(text).toContain('Lanyard 9.9.9')
+      expect(text).toContain('lanyard 9.9.9')
       expect(text).toMatch(/^Usage\n {2}lanyard \[options\] \[directory\]$/m)
       for (const expected of [
         '-p, --port <port>',
