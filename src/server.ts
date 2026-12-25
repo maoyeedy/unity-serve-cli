@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
+import { createSocket } from 'node:dgram'
 import type { Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { Server as HttpServer } from 'node:http'
@@ -13,6 +14,7 @@ import {
   type ServerConfig,
   VERSION,
 } from './config.ts'
+import { qrLines } from './qr.ts'
 import { type BuildInfo, scanBuilds } from './scanner.ts'
 
 export interface FetchApp {
@@ -347,7 +349,7 @@ export function localUrl(hostname: string, port: number): string {
   return `http://${host}:${port}/`
 }
 
-function currentInterfaces(): NetworkInterfaceInfo[] {
+export function currentInterfaces(): NetworkInterfaceInfo[] {
   return Object.values(networkInterfaces()).flatMap((infos) => infos ?? [])
 }
 
@@ -362,6 +364,24 @@ export function lanUrls(
       .map((info) => info.address),
   )
   return [...addresses].map((address) => `http://${address}:${port}/`)
+}
+
+/**
+ * The address this PC sends from on its default route, which tells the adapter
+ * other devices are on apart from virtual ones. Connecting UDP sends nothing.
+ */
+function outgoingAddress(): Promise<string | undefined> {
+  return new Promise((resolvePromise) => {
+    const socket = createSocket('udp4')
+    const done = (address?: string) => {
+      socket.close()
+      resolvePromise(address)
+    }
+    socket.once('error', () => done())
+    socket.once('connect', () => done(socket.address().address))
+    // A documentation address: it only has to be outside the local networks.
+    socket.connect(53, '192.0.2.1')
+  })
 }
 
 interface Style {
@@ -408,6 +428,12 @@ export interface StartupSummaryOptions {
   readonly color: boolean
   /** Interfaces that LAN URLs are listed from. Defaults to the real ones. */
   readonly interfaces?: readonly NetworkInterfaceInfo[]
+  /** The LAN address to list first. */
+  readonly outgoing?: string
+  /** The output is a terminal, which can show a QR code. */
+  readonly terminal?: boolean
+  /** The program a firewall has to allow. Defaults to the current one. */
+  readonly runtime?: 'Node.js' | 'Bun'
 }
 
 /** Formats what the server is serving and how to reach it, ending in a newline. */
@@ -420,8 +446,11 @@ export function formatStartupSummary(
   const style = options.color ? ANSI_STYLE : PLAIN_STYLE
   const local = localUrl(config.hostname, port)
   const wildcard = isWildcardHost(config.hostname)
+  const outgoing = `http://${options.outgoing}:${port}/`
   const lan = wildcard
-    ? lanUrls(port, options.interfaces ?? currentInterfaces())
+    ? lanUrls(port, options.interfaces ?? currentInterfaces()).sort(
+        (a, b) => Number(b === outgoing) - Number(a === outgoing),
+      )
     : []
   const activeHeaders: string[] = []
   if (config.enableWasmMultithreading) activeHeaders.push('COOP/COEP/CORP')
@@ -443,6 +472,12 @@ export function formatStartupSummary(
     row('Network:', first ?? 'no network address found', style.bold)
     const continuation = `${SUMMARY_INDENT}${' '.repeat(SUMMARY_LABEL_WIDTH + SUMMARY_GAP.length)}`
     for (const url of rest) lines.push(`${continuation}${style.bold(url)}`)
+    const runtime =
+      options.runtime ?? (getRuntimeKey() === 'bun' ? 'Bun' : 'Node.js')
+    lines.push(
+      `${continuation}No line here when another device connects? Check that both are`,
+      `${continuation}on the same network and that the firewall allows ${runtime}.`,
+    )
   }
   row('Target:', config.targetDir)
   row(
@@ -462,6 +497,10 @@ export function formatStartupSummary(
       `  The target directory is itself a Unity build and is served at /.`,
       `  Browse all builds at ${style.bold(`${local}__builds/`)}`,
     )
+  }
+  // The code is nothing without its colors, so no color means no code.
+  if (lan[0] && options.terminal && options.color) {
+    lines.push('', ...qrLines(lan[0]).map((line) => `${SUMMARY_INDENT}${line}`))
   }
   return `${lines.join('\n')}\n`
 }
@@ -538,7 +577,16 @@ export async function startServer(
 
   const color = options.color ?? supportsColor(stdout, process.env)
   const builds = await scanBuilds(config.targetDir)
-  stdout.write(formatStartupSummary(config, running.port, builds, { color }))
+  const outgoing = isWildcardHost(config.hostname)
+    ? await outgoingAddress()
+    : undefined
+  stdout.write(
+    formatStartupSummary(config, running.port, builds, {
+      color,
+      terminal: stdout.isTTY === true,
+      ...(outgoing && { outgoing }),
+    }),
+  )
   if (options.open) {
     const launch = options.launch ?? openBrowser
     try {

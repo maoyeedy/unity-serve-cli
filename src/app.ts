@@ -1,3 +1,4 @@
+import type { NetworkInterfaceInfo } from 'node:os'
 import { basename, resolve } from 'node:path'
 import type { Context } from 'hono'
 import { cors } from 'hono/cors'
@@ -8,7 +9,12 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { CLI_NAME, type ServerConfig, VERSION } from './config.ts'
 import { applyUnityHeaders } from './headers.ts'
 import { scanBuilds } from './scanner.ts'
-import { isWildcardHost, lanUrls, localUrl } from './server.ts'
+import {
+  currentInterfaces,
+  isWildcardHost,
+  lanUrls,
+  localUrl,
+} from './server.ts'
 import { serveStaticFile } from './static.ts'
 import { renderBuildsPage } from './ui/render.ts'
 import type { BuildsPayload, ServerInfoPayload } from './ui/types.ts'
@@ -25,6 +31,10 @@ export interface CreateAppOptions {
   getPort?: () => number
   /** Milliseconds between SSE keepalive comments. Defaults to 5000. */
   sseHeartbeatMs?: number
+  /** Called once per other device, on its first request. */
+  onDevice?: (address: string) => void
+  /** This PC's interfaces, whose addresses are not other devices. */
+  interfaces?: () => readonly NetworkInterfaceInfo[]
 }
 
 export type { BuildsPayload, ServerInfoPayload }
@@ -96,22 +106,79 @@ function loopbackHostMiddleware(bindHost: string) {
 }
 
 /**
- * Whether the request comes from this PC, by the peer address that
- * @hono/node-server or Bun.serve passes. In-process requests have neither.
+ * The address the request comes from, as @hono/node-server or Bun.serve passes
+ * it; null for an in-process request, which has neither.
  */
-function isLocalPeer(c: Context): boolean {
+function peerAddress(c: Context): string | null | undefined {
   const env = c.env as
     | {
         incoming?: { socket?: { remoteAddress?: string } }
         requestIP?: (request: Request) => { address: string } | null
       }
     | undefined
-  let address: string | undefined
-  if (env?.incoming) address = env.incoming.socket?.remoteAddress
-  else if (env?.requestIP) address = env.requestIP(c.req.raw)?.address
-  else return true
+  if (env?.incoming) return env.incoming.socket?.remoteAddress
+  if (env?.requestIP) return env.requestIP(c.req.raw)?.address
+  return null
+}
+
+/** Whether the request comes from this PC. */
+function isLocalPeer(c: Context): boolean {
+  const address = peerAddress(c)
+  if (address === null) return true
   return address !== undefined && isLoopback(address)
 }
+
+/** An address without its IPv4-mapped prefix or IPv6 zone. */
+function bareAddress(address: string): string {
+  return address.replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '')
+}
+
+/**
+ * Reports each other device once, which shows that its requests arrive. A
+ * browser on this PC that opens a network URL comes from one of its own
+ * addresses, so those are left out.
+ */
+function deviceMiddleware(
+  onDevice: (address: string) => void,
+  interfaces: () => readonly NetworkInterfaceInfo[],
+) {
+  const seen = new Set<string>()
+  return factory.createMiddleware(async (c, next) => {
+    const peer = peerAddress(c)
+    const address = peer ? bareAddress(peer) : undefined
+    if (address && !seen.has(address)) {
+      seen.add(address)
+      const own = interfaces().some(
+        (info) => bareAddress(info.address) === address,
+      )
+      if (!own && !isLoopback(address)) onDevice(address)
+    }
+    await next()
+  })
+}
+
+/**
+ * Sent in place of any service worker: it clears the old caches, unregisters
+ * and reloads its pages. A build's worker, such as the one in Unity's PWA
+ * template, would otherwise keep showing what it cached at this address.
+ * UnityCache is Unity's own data cache.
+ */
+const REMOVE_SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const name of await caches.keys()) if (!name.startsWith('UnityCache')) await caches.delete(name)
+  await self.registration.unregister()
+  for (const client of await self.clients.matchAll({ type: 'window' })) await client.navigate(client.url)
+})()))
+`
+
+/** Browsers send this header only when they load a service worker. */
+const serviceWorkerMiddleware = factory.createMiddleware(async (c, next) => {
+  if (c.req.header('service-worker') !== 'script') return next()
+  return c.body(REMOVE_SERVICE_WORKER, 200, {
+    'content-type': 'text/javascript; charset=utf-8',
+    'cache-control': 'no-store',
+  })
+})
 
 function unityHeadersMiddleware(enableWasmMultithreading: boolean) {
   return factory.createMiddleware(async (c, next) => {
@@ -139,6 +206,11 @@ export function createApp(
   app.use('*', unityHeadersMiddleware(config.enableWasmMultithreading))
   app.use('*', decodePathnameMiddleware)
   app.use('*', loopbackHostMiddleware(config.hostname))
+  if (options.onDevice) {
+    const interfaces = options.interfaces ?? currentInterfaces
+    app.use('*', deviceMiddleware(options.onDevice, interfaces))
+  }
+  app.use('*', serviceWorkerMiddleware)
 
   let lazyWatcher: BuildWatcher | null = null
   let activeSseSubscribers = 0
@@ -420,7 +492,7 @@ export type AppType = ReturnType<typeof createApp>
 
 export default createApp({
   hostname: 'localhost',
-  port: 8080,
+  port: 8658,
   targetDir: resolve('.'),
   enableCORS: false,
   enableWasmMultithreading: true,

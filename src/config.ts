@@ -46,7 +46,7 @@ const FLAGS = [
     short: 'p',
     takesValue: true,
     env: 'PORT',
-    fallback: '8080',
+    fallback: '8658',
     description: ['Port to listen on.'],
   },
   {
@@ -104,7 +104,7 @@ const FLAG_BY_SHORT = new Map(
   ),
 )
 
-const DEFAULT_PORT = '8080'
+const DEFAULT_PORT = '8658'
 const DEFAULT_HOST = 'localhost'
 const PORT_RANGE = 'an integer from 0 to 65535'
 const HELP_HINT = `Run '${CLI_NAME} --help' to see the available options.`

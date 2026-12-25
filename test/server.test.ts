@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { createServer } from 'node:net'
+import type { NetworkInterfaceInfo } from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -323,6 +324,94 @@ describe('lanyard HTTP app (in-process)', () => {
     const html = await list.text()
     expect(html).toMatch(/build-name[^"]*">nested</)
     expect(html).toMatch(/href="\/nested\/"/)
+  })
+})
+
+describe('service workers', () => {
+  test('a worker load gets a self-removing worker at any path, and other requests get the file', async () => {
+    const dir = join(outer, 'pwa')
+    await makeBuild(join(dir, 'game'))
+    const real = 'self.addEventListener("fetch", () => {})'
+    await writeFile(join(dir, 'game', 'ServiceWorker.js'), real)
+    const cases = [
+      [dir, '/game/ServiceWorker.js'],
+      [dir, '/ServiceWorker.js'],
+      [dir, '/game/missing/sw.js'],
+      [dir, '/'],
+      [join(dir, 'game'), '/ServiceWorker.js'],
+    ] as const
+    for (const [targetDir, path] of cases) {
+      const res = await makeApp({ targetDir }).request(path, {
+        headers: { 'Service-Worker': 'script' },
+      })
+      expect([path, res.status]).toEqual([path, 200])
+      expect(res.headers.get('content-type')).toMatch(/javascript/)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      const body = await res.text()
+      expect(body).toContain('self.registration.unregister()')
+      expect(body).toContain("startsWith('UnityCache')")
+    }
+
+    const plain = await makeApp({ targetDir: dir }).request(
+      '/game/ServiceWorker.js',
+    )
+    expect(await plain.text()).toBe(real)
+  })
+
+  test('a worker load under a foreign Host name is still refused', async () => {
+    const res = await makeApp().request('/ServiceWorker.js', {
+      headers: { 'Service-Worker': 'script', Host: 'example.com' },
+    })
+    expect(res.status).toBe(403)
+  })
+})
+
+describe('device lines', () => {
+  const own: NetworkInterfaceInfo = {
+    address: '192.168.1.5',
+    netmask: '255.255.255.0',
+    family: 'IPv4',
+    mac: '00:00:00:00:00:00',
+    internal: false,
+    cidr: '192.168.1.5/24',
+  }
+
+  test('each other device is reported once, on its first request, and this PC never', async () => {
+    const seen: string[] = []
+    const app = createApp(
+      {
+        hostname: '0.0.0.0',
+        port: 8658,
+        targetDir: root,
+        enableCORS: false,
+        enableWasmMultithreading: true,
+      },
+      {
+        onDevice: (address) => seen.push(address),
+        interfaces: () => [own],
+      },
+    )
+    const cases: ReadonlyArray<readonly [peer: string, path: string]> = [
+      ['127.0.0.1', '/'],
+      ['::1', '/'],
+      ['::ffff:127.0.0.1', '/'],
+      ['192.168.1.5', '/'],
+      ['::ffff:192.168.1.5', '/'],
+      ['192.168.1.57', '/missing'],
+      ['192.168.1.57', '/'],
+      ['::ffff:192.168.1.57', '/b1/'],
+      ['192.168.1.58', '/'],
+    ]
+    for (const [address, path] of cases) {
+      await app.request(path, {}, { requestIP: () => ({ address }) })
+    }
+    // A worker load is answered early and still counts, on either runtime.
+    await app.request(
+      '/sw.js',
+      { headers: { 'Service-Worker': 'script' } },
+      { incoming: { socket: { remoteAddress: '192.168.1.59' } } },
+    )
+    expect(seen).toEqual(['192.168.1.57', '192.168.1.58', '192.168.1.59'])
   })
 })
 

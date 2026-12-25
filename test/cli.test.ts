@@ -230,6 +230,77 @@ describe('startup summary', () => {
   })
 })
 
+describe('connecting another device', () => {
+  const HINT =
+    'No line here when another device connects? Check that both are on the same network and that the firewall allows'
+  const TWO = [ipv4('10.0.0.7'), ipv4('192.168.1.102')]
+  /** The words of the summary with its line wrapping undone. */
+  const unwrapped = (text: string): string => text.replace(/\s+/g, ' ')
+  const connect = (
+    hostname: string,
+    options: Partial<Parameters<typeof formatStartupSummary>[3]> = {},
+  ): string =>
+    formatStartupSummary(makeConfig({ hostname }), 8658, [], {
+      color: true,
+      terminal: true,
+      interfaces: TWO,
+      runtime: 'Node.js',
+      ...options,
+    })
+  /** The QR code rows: dark ink on a light ground, both outside the theme. */
+  const qrRows = (text: string): string[] =>
+    text.split('\n').filter((line) => line.includes('\x1b[38;5;16;48;5;231m'))
+
+  for (const hostname of ['0.0.0.0', '::', '[::]']) {
+    test(`the firewall hint and a QR code show when bound to ${hostname}`, () => {
+      const text = connect(hostname)
+      expect(unwrapped(stripAnsi(text))).toContain(`${HINT} Node.js.`)
+      // A version 2 symbol with a border of 2: 29 columns by 15 rows.
+      expect(
+        qrRows(text).map((row) => [...stripAnsi(row).trim()].length <= 29),
+      ).toEqual(Array<boolean>(15).fill(true))
+    })
+  }
+
+  for (const hostname of ['localhost', '127.0.0.1', '10.0.0.7']) {
+    test(`neither shows when bound to ${hostname}`, () => {
+      const text = connect(hostname)
+      expect(unwrapped(stripAnsi(text))).not.toContain('another device')
+      expect(qrRows(text)).toEqual([])
+    })
+  }
+
+  test('the hint names the runtime that the firewall has to allow', () => {
+    const text = connect('0.0.0.0', { runtime: 'Bun' })
+    expect(unwrapped(stripAnsi(text))).toContain(`${HINT} Bun.`)
+  })
+
+  const noCode: ReadonlyArray<
+    readonly [string, Parameters<typeof connect>[1]]
+  > = [
+    ['output that is not a terminal', { terminal: false }],
+    ['no color, which the code needs', { color: false }],
+    ['no network address', { interfaces: [ipv4('127.0.0.1', true)] }],
+  ]
+  for (const [name, options] of noCode) {
+    test(`no QR code with ${name}`, () => {
+      expect(qrRows(connect('0.0.0.0', options))).toEqual([])
+    })
+  }
+
+  test('the address of the outgoing route comes first and is the one in the code', () => {
+    const routed = connect('0.0.0.0', { outgoing: '192.168.1.102' })
+    expect(urls(stripAnsi(routed))).toEqual([
+      'http://localhost:8658/',
+      'http://192.168.1.102:8658/',
+      'http://10.0.0.7:8658/',
+    ])
+    const only = connect('0.0.0.0', { interfaces: [ipv4('192.168.1.102')] })
+    expect(qrRows(routed)).toEqual(qrRows(only))
+    expect(qrRows(routed)).not.toEqual(qrRows(connect('0.0.0.0')))
+  })
+})
+
 describe('color detection', () => {
   const cases: ReadonlyArray<
     readonly [string, isTTY: boolean, env: NodeJS.ProcessEnv, expected: boolean]

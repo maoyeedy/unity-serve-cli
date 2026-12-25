@@ -5,7 +5,7 @@ import { CliError, parseCli, type ServerConfig } from '../src/config.ts'
 
 const DEFAULTS: ServerConfig = {
   hostname: 'localhost',
-  port: 8080,
+  port: 8658,
   targetDir: resolve('.'),
   enableCORS: false,
   enableWasmMultithreading: true,
@@ -34,7 +34,7 @@ function failure(argv: readonly string[], env: NodeJS.ProcessEnv = {}) {
 }
 
 describe('parseCli', () => {
-  test('serves the current directory on localhost:8080 by default', () => {
+  test('serves the current directory on localhost:8658 by default', () => {
     expect(serve([], {})).toEqual({ ...DEFAULTS, open: false })
   })
 
@@ -320,7 +320,7 @@ describe('parseCli', () => {
         'HOST',
         'ENABLE_CORS=true',
         'ENABLE_WASM_MULTITHREADING=false',
-        '8080',
+        '8658',
         'localhost',
         'Examples',
       ]) {

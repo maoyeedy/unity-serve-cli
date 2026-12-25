@@ -7,7 +7,7 @@ Local server for Unity WebGL builds, on this PC and your network. For anyone who
 
 ![The lanyard page listing five WebGL builds, with the files and headers of the selected one](docs/images/screenshot.png)
 
-Common static servers send WebGL builds without the headers Unity needs. With no configuration:
+Most static servers do not send all the headers Unity builds need. With no configuration:
 
 | | `lanyard` | `sirv-cli` | `serve` | `http-server` |
 | --- | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ npx lanyard-webgl Builds
 bunx lanyard-webgl Builds
 ```
 
-Then open http://localhost:8080. `Builds` is a folder that holds WebGL builds, or one build. Without it, the current folder is served, so you can also run it inside a build.
+Then open http://localhost:8658. `Builds` is a folder that holds WebGL builds, or one build. Without it, the current folder is served, so you can also run it inside a build.
 
 To install the `lanyard` command:
 
@@ -53,7 +53,7 @@ lanyard [options] [directory]
 
 | Option | Environment variable | What it does |
 | --- | --- | --- |
-| `-p, --port <port>` | `PORT` | Port to listen on. Default: `8080`. A busy port moves to the next one. |
+| `-p, --port <port>` | `PORT` | Port to listen on. Default: `8658`. A busy port moves to the next one. |
 | `-H, --host <host>` | `HOST` | Address to bind. Default: `localhost`. `0.0.0.0` also serves your local network. |
 | `--open` | | Open the local URL in the default browser. |
 | `--cors` | `ENABLE_CORS=true` | Send `Access-Control-Allow-Origin: *` on every response. |
@@ -68,6 +68,8 @@ A flag overrides its environment variable, which overrides the default. `ENABLE_
 - This is a development server. It has no authentication and no HTTPS, so do not put it on the internet.
 - By default only this PC can reach it.
 - `-H 0.0.0.0` lets everyone on your network open every build and read the other files in the served folder. There are no private links: use it only on a network you trust.
+- With `-H 0.0.0.0`, a terminal also shows a QR code of the network address, and prints a line such as `192.168.1.57 connected` when a device first asks for something. No line means the request did not arrive: check the network and the firewall.
+- A build's offline mode, or a service worker of your own, does not run: lanyard replaces every service worker with one that removes itself, so that you always see what is on disk. It also clears the page's Cache API stores, except Unity's data cache (`UnityCache`), and code that waits for `navigator.serviceWorker.ready` may wait forever.
 - Over plain HTTP, other devices may refuse Brotli builds, and multithreaded builds run only on this PC.
 - Files and folders whose name starts with a dot are never served. `node_modules`, `Library`, `Temp` and `Obj` are served only inside a build.
 - Other devices see the served folder's name, not its full path.
@@ -85,4 +87,4 @@ bun run check
 
 ## License
 
-Open source under the [MIT license](LICENSE.md). The bundled Inter font is under the [SIL OFL](FONT-LICENSE.txt). Not affiliated with Unity Technologies.
+Open source under the [MIT license](LICENSE.md). The bundled Inter font is under the [SIL OFL](FONT-LICENSE.txt); the QR code encoder, [uqr](https://github.com/unjs/uqr), is under the [MIT license](UQR-LICENSE.txt). Not affiliated with Unity Technologies.
