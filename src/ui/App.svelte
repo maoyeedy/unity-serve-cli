@@ -339,7 +339,7 @@
 
 <div class="k-app">
   <header class="k-appbar">
-    <Icon name="terminal-window" />
+    <Icon name="mark" />
     <h1 class="k-title">lanyard</h1>
     <span class="k-meta k-wide">{server.version}</span>
     <span class="k-sep" aria-hidden="true"></span>

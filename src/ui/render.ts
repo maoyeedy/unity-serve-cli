@@ -12,6 +12,10 @@ import { DEFAULT_SORT, filterAndSortBuilds } from './format.ts'
 import { renderApp } from './ssr.generated.js'
 import type { AppProps, InitialUiState, ServerInfoPayload } from './types.ts'
 
+/** The mark of icon.svg, inline because the page loads no other file. */
+const MARK_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><style>path{fill:#191919}@media(prefers-color-scheme:dark){path{fill:#fff}}</style><path d="M16 16H48V176a32 32 0 0 0 64 0V128a64 64 0 0 1 128 0V240H208V128a32 32 0 0 0-64 0V176a64 64 0 0 1-128 0Z"/></svg>'
+
 export interface RenderBuildsPageOptions {
   builds: readonly BuildInfo[]
   server: ServerInfoPayload
@@ -72,7 +76,7 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<link rel="icon" href="data:,">',
+    `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(MARK_SVG)}">`,
     '<title>lanyard</title>',
     // No paint before the whole server-rendered page is parsed: a long list
     // would otherwise paint without the status bar below it.
