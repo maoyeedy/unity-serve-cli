@@ -1,4 +1,4 @@
-import { type FSWatcher, watch } from 'node:fs'
+import { type FSWatcher, statSync, watch } from 'node:fs'
 import { DEFAULT_IGNORED_DIRS } from './scanner.ts'
 
 export type WatcherListener = () => void
@@ -38,6 +38,7 @@ export function createBuildWatcher(
   debounceMs = 150,
   ignoredDirs: readonly string[] = DEFAULT_IGNORED_DIRS,
   scheduler: WatcherScheduler = systemScheduler,
+  rootCheckMs = 1000,
 ): BuildWatcher {
   const listeners = new Set<WatcherListener>()
   let timer: unknown = null
@@ -65,16 +66,55 @@ export function createBuildWatcher(
     notify()
   }
 
-  let fsWatcher: FSWatcher | null = null
-  try {
-    fsWatcher = watch(targetDir, { recursive: true }, onFsEvent)
-  } catch {
+  // Tells a recreated folder from the one being watched.
+  const rootIdentity = (): string | null => {
     try {
-      fsWatcher = watch(targetDir, { recursive: false }, onFsEvent)
+      const stats = statSync(targetDir, { bigint: true })
+      return `${stats.dev}:${stats.ino}:${stats.birthtimeNs}`
     } catch {
-      fsWatcher = null
+      return null
     }
   }
+
+  let fsWatcher: FSWatcher | null = null
+  let watched: string | null = null
+  const arm = () => {
+    fsWatcher?.close()
+    try {
+      fsWatcher = watch(targetDir, { recursive: true }, onFsEvent)
+    } catch {
+      try {
+        fsWatcher = watch(targetDir, { recursive: false }, onFsEvent)
+      } catch {
+        // The next check tries again.
+        fsWatcher = null
+        return
+      }
+    }
+    // Windows reports a deleted root as an error; the next check re-arms.
+    fsWatcher.on?.('error', () => {
+      watched = null
+    })
+  }
+  watched = rootIdentity()
+  arm()
+
+  // A watch does not survive its root being deleted, so look for that.
+  const rootCheck = setInterval(() => {
+    const identity = rootIdentity()
+    const changed = identity !== watched
+    if (!changed && (identity === null || fsWatcher)) return
+    watched = identity
+    if (identity === null) {
+      fsWatcher?.close()
+      fsWatcher = null
+    } else {
+      arm()
+    }
+    // Retrying a watch that still fails is not a change.
+    if (changed || fsWatcher) notify()
+  }, rootCheckMs)
+  rootCheck.unref()
 
   return {
     subscribe(listener: WatcherListener): () => void {
@@ -86,6 +126,7 @@ export function createBuildWatcher(
     close(): void {
       if (closed) return
       closed = true
+      clearInterval(rootCheck)
       if (timer !== null) {
         scheduler.clearTimeout(timer)
         timer = null

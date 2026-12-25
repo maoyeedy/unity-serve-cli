@@ -95,6 +95,7 @@ beforeAll(async () => {
   await makeBuild(join(root, 'zeta'), 'z.wasm.br')
   await makeBuild(join(root, 'alpha'), 'a.wasm')
   await writeFile(join(root, 'alpha', 'Build', 'a.mem'), 'heap')
+  await writeFile(join(root, 'alpha', 'Build', 'a.worker.js'), 'worker')
 
   singleRoot = await mkdtemp(join(tmpdir(), 'unity-api-single-'))
   await makeBuild(singleRoot, 'root.wasm.gz')
@@ -140,7 +141,11 @@ describe('JSON API and SSE endpoints', () => {
 
     const alpha = body.builds[0]
     expect(alpha?.multithreaded).toBe(true)
-    expect(alpha?.artifacts.map((a) => a.kind)).toEqual(['mem', 'wasm'])
+    expect(alpha?.artifacts.map((a) => a.kind)).toEqual([
+      'mem',
+      'wasm',
+      'other',
+    ])
     expect(alpha?.warnings.map((w) => w.code)).toEqual(['mt-disabled'])
 
     const zeta = body.builds[1]

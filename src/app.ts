@@ -1,4 +1,5 @@
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
+import type { Context } from 'hono'
 import { cors } from 'hono/cors'
 import { createFactory } from 'hono/factory'
 import { HTTPException } from 'hono/http-exception'
@@ -41,9 +42,10 @@ const HTTP_ERROR_TITLES: Readonly<Record<number, string>> = {
 }
 
 const decodePathnameMiddleware = factory.createMiddleware(async (c, next) => {
-  const url = new URL(c.req.url)
   let pathname: string
   try {
+    // Bun accepts a malformed Host header, which makes the URL unparsable.
+    const url = new URL(c.req.url)
     pathname = decodeURIComponent(url.pathname)
   } catch {
     throw new HTTPException(400, {
@@ -53,6 +55,63 @@ const decodePathnameMiddleware = factory.createMiddleware(async (c, next) => {
   c.set('decodedPathname', pathname)
   await next()
 })
+
+/** Whether a host name or address, IPv6 with or without brackets, is loopback. */
+function isLoopback(host: string): boolean {
+  const bare = host.startsWith('[') ? host.slice(1, -1) : host
+  const authority = bare.includes(':') ? `[${bare}]` : bare
+  let name: string
+  try {
+    // Normalizes case and the other spellings of an address.
+    name = new URL(`http://${authority}`).hostname
+  } catch {
+    return false
+  }
+  return (
+    name === 'localhost' ||
+    name === '[::1]' ||
+    /^127(\.\d+){3}$/.test(name) ||
+    // ::ffff:127.x.x.x, an IPv4 peer on a dual-stack socket.
+    /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(name)
+  )
+}
+
+/**
+ * A loopback server refuses other Host names, so that a web page whose domain
+ * is rebound to 127.0.0.1 cannot read it.
+ */
+function loopbackHostMiddleware(bindHost: string) {
+  const enforce = isLoopback(bindHost)
+  return factory.createMiddleware(async (c, next) => {
+    if (enforce) {
+      const header = c.req.header('host') ?? new URL(c.req.url).host
+      // The name without its port.
+      const name = /^(\[[^\]]*\]|[^:/\\?#@[\]]*)(:\d*)?$/.exec(header)?.[1]
+      if (!name || !isLoopback(name)) {
+        throw new HTTPException(403, { message: 'Forbidden host' })
+      }
+    }
+    await next()
+  })
+}
+
+/**
+ * Whether the request comes from this PC, by the peer address that
+ * @hono/node-server or Bun.serve passes. In-process requests have neither.
+ */
+function isLocalPeer(c: Context): boolean {
+  const env = c.env as
+    | {
+        incoming?: { socket?: { remoteAddress?: string } }
+        requestIP?: (request: Request) => { address: string } | null
+      }
+    | undefined
+  let address: string | undefined
+  if (env?.incoming) address = env.incoming.socket?.remoteAddress
+  else if (env?.requestIP) address = env.requestIP(c.req.raw)?.address
+  else return true
+  return address !== undefined && isLoopback(address)
+}
 
 function unityHeadersMiddleware(enableWasmMultithreading: boolean) {
   return factory.createMiddleware(async (c, next) => {
@@ -79,6 +138,7 @@ export function createApp(
 
   app.use('*', unityHeadersMiddleware(config.enableWasmMultithreading))
   app.use('*', decodePathnameMiddleware)
+  app.use('*', loopbackHostMiddleware(config.hostname))
 
   let lazyWatcher: BuildWatcher | null = null
   let activeSseSubscribers = 0
@@ -106,27 +166,32 @@ export function createApp(
     }
   }
 
-  async function buildListPayload(): Promise<BuildsPayload> {
+  /** The served folder, as much of its path as the requester may see. */
+  function shownTargetDir(local: boolean): string {
+    return local ? config.targetDir : basename(config.targetDir)
+  }
+
+  async function buildListPayload(local: boolean): Promise<BuildsPayload> {
     const builds = await scanBuilds(config.targetDir, {
       enableWasmMultithreading: config.enableWasmMultithreading,
       hostname: config.hostname,
     })
     builds.sort((a, b) => a.name.localeCompare(b.name))
     return {
-      targetDir: config.targetDir,
+      targetDir: shownTargetDir(local),
       hasRootBuild: builds.some((build) => build.path === '/'),
       builds,
     }
   }
 
-  function serverInfoPayload(): ServerInfoPayload {
+  function serverInfoPayload(local: boolean): ServerInfoPayload {
     const port = options.getPort?.() ?? config.port
     return {
       name: CLI_NAME,
       version: VERSION,
       hostname: config.hostname,
       port,
-      targetDir: config.targetDir,
+      targetDir: shownTargetDir(local),
       enableCORS: config.enableCORS,
       enableWasmMultithreading: config.enableWasmMultithreading,
       localUrl: localUrl(config.hostname, port),
@@ -134,40 +199,45 @@ export function createApp(
     }
   }
 
+  const renderPage = (c: Context, payload: BuildsPayload) =>
+    c.html(
+      renderBuildsPage({
+        ...payload,
+        server: serverInfoPayload(isLocalPeer(c)),
+      }),
+    )
+
   const serveRoot = factory.createHandlers(async (c) => {
-    const payload = await buildListPayload()
+    const payload = await buildListPayload(isLocalPeer(c))
     if (!payload.hasRootBuild) {
-      return c.html(
-        renderBuildsPage({
-          ...payload,
-          server: serverInfoPayload(),
-        }),
-      )
+      return renderPage(c, payload)
     }
     return serveStaticFile(c, '/', config)
   })
 
   const serveBuildsIndex = factory.createHandlers(async (c) => {
-    const payload = await buildListPayload()
-    return c.html(
-      renderBuildsPage({
-        ...payload,
-        server: serverInfoPayload(),
-      }),
-    )
+    return renderPage(c, await buildListPayload(isLocalPeer(c)))
   })
 
   const serveApiBuilds = factory.createHandlers(async (c) => {
     c.header('cache-control', 'no-store')
-    return c.json(await buildListPayload())
+    return c.json(await buildListPayload(isLocalPeer(c)))
   })
 
   const serveApiServer = factory.createHandlers((c) => {
     c.header('cache-control', 'no-store')
-    return c.json(serverInfoPayload())
+    return c.json(serverInfoPayload(isLocalPeer(c)))
   })
 
   const serveApiEvents = factory.createHandlers((c) => {
+    // Hono drops a HEAD body, so a stream would never abort or unsubscribe.
+    if (c.req.raw.method === 'HEAD') {
+      return c.body(null, 200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+      })
+    }
+    const local = isLocalPeer(c)
     return streamSSE(c, async (stream) => {
       let aborted = false
       let eventId = 0
@@ -193,7 +263,7 @@ export function createApp(
 
       const sendBuilds = async () => {
         if (aborted) return
-        const payload = await buildListPayload()
+        const payload = await buildListPayload(local)
         if (aborted) return
         await stream.writeSSE({
           event: 'builds',

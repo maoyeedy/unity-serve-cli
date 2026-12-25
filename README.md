@@ -24,7 +24,7 @@ Unity Serve 2.0 requires Node.js 22.12.0 or later, and it also runs on Bun: the 
 
 ## Routes
 
-- `/`: the browser UI, or the target build's `index.html` when the served directory is itself a Unity build (`TemplateData` plus `Build/*.wasm*` at the root).
+- `/`: the browser UI, or the target build's `index.html` when the served directory is itself a Unity build (at the root, `TemplateData` plus `Build/*.wasm*`, or `index.html` plus `Build/*.loader.js`).
 - `/__builds/`: the browser UI, always.
 - `/__api/builds` and `/__api/server`: the build list and server info as JSON.
 - `/__api/events`: a server-sent events stream that pushes build list updates as files change.
@@ -53,7 +53,7 @@ A flag overrides its environment variable, which overrides the default. `NO_COLO
 
 ## Security model
 
-This is a local development server, not a production hosting service. It binds to `localhost` by default and has no authentication or HTTPS. Binding to `0.0.0.0` exposes the builds on your network; use that only on a trusted local network and serve a directory containing only files you intend to share. Use a production web server or static host for internet-facing deployments.
+This is a local development server, not a production hosting service. It binds to `localhost` by default and has no authentication or HTTPS. While bound to a loopback address it answers only requests whose `Host` is `localhost` or a loopback address. Files and folders whose name starts with a dot are never served, and `node_modules`, `Library`, `Temp` and `Obj` are served only inside a build. Visitors from other devices see the served folder's name, not its path. Binding to `0.0.0.0` exposes the builds on your network; use that only on a trusted local network and serve a directory containing only files you intend to share. Use a production web server or static host for internet-facing deployments.
 
 ## Development
 

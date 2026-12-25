@@ -163,15 +163,19 @@ describe('scanBuilds and generateHomepage', () => {
     }
   })
 
-  test('scanBuilds detects multithreading from .mem and records newest modifiedAt ISO timestamp', async () => {
+  test('scanBuilds detects multithreading from a worker file and records newest modifiedAt ISO timestamp', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'unity-mt-'))
     try {
       await makeBuild(join(dir, 'mt'), 'abc123.wasm.br')
-      await writeFile(join(dir, 'mt', 'Build', 'abc123.mem.br'), 'mem')
+      await writeFile(join(dir, 'mt', 'Build', 'abc123.worker.js.br'), 'w')
       await makeBuild(join(dir, 'st'), 'def456.wasm')
 
       const future = new Date('2030-05-01T12:34:56.000Z')
-      await utimes(join(dir, 'mt', 'Build', 'abc123.mem.br'), future, future)
+      await utimes(
+        join(dir, 'mt', 'Build', 'abc123.worker.js.br'),
+        future,
+        future,
+      )
 
       const builds = await scanBuilds(dir)
       const byName = Object.fromEntries(builds.map((b) => [b.name, b]))

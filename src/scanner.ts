@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join, relative, sep } from 'node:path'
 
 export type ArtifactKind =
@@ -136,6 +136,73 @@ async function scanBuildTree(
   return { size, latestMtimeMs, artifacts }
 }
 
+/**
+ * Text that Unity's loader template compiles in only for threaded builds
+ * (BuildTools/UnityLoader/UnityLoader.js, under USE_THREADS).
+ */
+const THREADED_LOADER_MARKERS = [
+  'Your browser does not support multithreading.',
+  'mainScriptUrlOrBlob',
+]
+
+const MAX_LOADER_BYTES = 2 * 1024 * 1024
+
+/**
+ * True only with proof of threads: a pthread worker file, or a loader that was
+ * built with them. False means no proof, not a single-threaded build.
+ */
+async function detectThreads(
+  buildDir: string,
+  artifacts: readonly BuildArtifact[],
+): Promise<boolean> {
+  if (
+    artifacts.some((a) => /\.worker\.js(\.(br|gz|unityweb))?$/i.test(a.name))
+  ) {
+    return true
+  }
+  for (const { name, size } of artifacts) {
+    // Unity never compresses the loader, so it can be read as text.
+    if (!name.toLowerCase().endsWith('.loader.js') || name.includes('/')) {
+      continue
+    }
+    if (size > MAX_LOADER_BYTES) continue
+    const text = await readFile(join(buildDir, 'Build', name), 'utf8').catch(
+      () => '',
+    )
+    if (THREADED_LOADER_MARKERS.some((marker) => text.includes(marker))) {
+      return true
+    }
+  }
+  return false
+}
+
+/** A loader directly inside Build, which every custom template still ships. */
+function hasLoader(artifacts: readonly BuildArtifact[]): boolean {
+  return artifacts.some((a) => a.kind === 'loader' && !a.name.includes('/'))
+}
+
+/**
+ * Whether the scanner lists this directory as a build: TemplateData and a wasm
+ * artifact, or index.html and a loader.
+ */
+export async function isBuildDir(
+  dir: string,
+  ignoredDirs: readonly string[] = DEFAULT_IGNORED_DIRS,
+): Promise<boolean> {
+  const [templateData, index] = await Promise.all(
+    ['TemplateData', 'index.html'].map((name) =>
+      stat(join(dir, name)).catch(() => null),
+    ),
+  )
+  if (!templateData?.isDirectory() && !index?.isFile()) return false
+  const { artifacts } = await scanBuildTree(dir, ignoredDirs)
+  return (
+    (!!templateData?.isDirectory() &&
+      artifacts.some((a) => a.kind === 'wasm')) ||
+    (!!index?.isFile() && hasLoader(artifacts))
+  )
+}
+
 async function walk(
   root: string,
   visit: (entry: Dirent, relPath: string) => boolean,
@@ -239,7 +306,7 @@ export function computeBuildWarnings(
       code: 'mt-disabled',
       severity: 'warning',
       message:
-        'Build has a .mem heap image (multithreaded), but COOP/COEP headers are disabled (--no-mt).',
+        'Build is multithreaded, but COOP/COEP headers are disabled (--no-mt).',
     })
   }
   if (
@@ -277,34 +344,48 @@ export async function scanBuilds(
   const builds: BuildInfo[] = []
 
   try {
-    const templateDataPaths: string[] = []
+    // Directories are named by their path below the target, '' being itself.
+    const withTemplateData = new Set<string>()
+    const withIndex = new Set<string>()
+    const withBuild = new Set<string>()
     await walk(
       targetDir,
       (entry, relPath) => {
+        const parent = relPath.slice(0, -entry.name.length - 1)
         if (entry.isDirectory() && entry.name === 'TemplateData') {
-          templateDataPaths.push(relPath)
+          withTemplateData.add(parent)
+        } else if (entry.name === 'index.html' && !entry.isDirectory()) {
+          withIndex.add(parent)
+        } else if (
+          entry.name === 'Build' &&
+          (entry.isDirectory() || entry.isSymbolicLink())
+        ) {
+          withBuild.add(parent)
         }
         return false
       },
       ignoredDirs,
     )
+    const candidates = new Set(withTemplateData)
+    for (const dir of withIndex) {
+      if (withBuild.has(dir)) candidates.add(dir)
+    }
 
-    for (const relativePath of templateDataPaths) {
-      const buildDir = join(
-        targetDir,
-        relativePath.replace(/TemplateData$/, ''),
-      )
+    for (const relativePath of candidates) {
+      const buildDir = join(targetDir, relativePath)
       const { size, latestMtimeMs, artifacts } = await scanBuildTree(
         buildDir,
         ignoredDirs,
       )
-      if (!artifacts.some((artifact) => artifact.kind === 'wasm')) continue
+      const listed =
+        (withTemplateData.has(relativePath) &&
+          artifacts.some((artifact) => artifact.kind === 'wasm')) ||
+        (withIndex.has(relativePath) && hasLoader(artifacts))
+      if (!listed) continue
 
       const pathParts = relativePath.split(/[/\\]/)
       let buildName: string | undefined
-      if (pathParts.length >= 2) {
-        buildName = pathParts[pathParts.length - 2]
-      }
+      buildName = pathParts[pathParts.length - 1]
       if (!buildName) {
         buildName = basename(targetDir) || 'Unity WebGL Build'
       }
@@ -314,9 +395,7 @@ export async function scanBuilds(
         .filter(Boolean)
         .join('/')
       const compressionType = detectCompressionType(artifacts)
-      const multithreaded = artifacts.some(
-        (artifact) => artifact.kind === 'mem',
-      )
+      const multithreaded = await detectThreads(buildDir, artifacts)
       const modifiedAt = new Date(latestMtimeMs).toISOString()
       const warnings = computeBuildWarnings(
         { compressionType, multithreaded, size },

@@ -60,6 +60,65 @@ function listenError(err: unknown, hostname: string, port: number): CliError {
   return new CliError(`Cannot listen on ${hostname}:${port}: ${reason}`)
 }
 
+interface Listener {
+  readonly port: number
+  close(): Promise<void>
+}
+
+type Listen = (address: string, port: number) => Promise<Listener>
+
+/** Throws when this PC cannot listen on the address at all. */
+type ProbeAddress = (address: string) => Promise<void>
+
+/**
+ * Listens on both loopback addresses with one port, because a runtime binds
+ * the name localhost to only one of them. An address the PC does not have is
+ * left out; a busy port on either one fails.
+ */
+export async function listenLoopbacks(
+  port: number,
+  listen: Listen,
+  probe: ProbeAddress = (address) => probeListen(address, 0),
+): Promise<Listener> {
+  // An ephemeral port that is free on one address can be busy on the other.
+  for (let attempt = 1; ; attempt++) {
+    const open: Listener[] = []
+    const close = async (): Promise<void> => {
+      await Promise.all(open.map((listener) => listener.close()))
+    }
+    let bound = port
+    let missing: unknown
+    try {
+      for (const address of ['127.0.0.1', '::1']) {
+        try {
+          const listener = await listen(address, bound)
+          open.push(listener)
+          bound = listener.port
+        } catch (err) {
+          // Bun.serve reports a missing address as a busy port, so ask.
+          try {
+            await probe(address)
+          } catch (probeErr) {
+            missing = probeErr
+            continue
+          }
+          throw err
+        }
+      }
+    } catch (err) {
+      await close()
+      if (port === 0 && isAddrInUse(err) && attempt < 10) continue
+      throw err
+    }
+    if (open.length === 0) throw missing
+    return { port: bound, close }
+  }
+}
+
+function isLocalhost(hostname: string): boolean {
+  return hostname.toLowerCase() === 'localhost'
+}
+
 function listenNode(
   server: HttpServer,
   port: number,
@@ -80,6 +139,36 @@ function listenNode(
   })
 }
 
+/** Loopback addresses that a bind to this host leaves open to another server. */
+function loopbacksToProbe(hostname: string): readonly string[] {
+  if (hostname === '0.0.0.0') return ['127.0.0.1']
+  // localhost takes both, and :: may not take over IPv4.
+  if (['localhost', '::', '[::]'].includes(hostname)) {
+    return ['127.0.0.1', '::1']
+  }
+  return []
+}
+
+/**
+ * Whether another server holds the port on a loopback address that this PC
+ * would use to reach us, although listening on hostname itself could succeed.
+ */
+export async function isPortTaken(
+  hostname: string,
+  port: number,
+): Promise<boolean> {
+  if (port === 0) return false
+  for (const address of loopbacksToProbe(hostname)) {
+    try {
+      await probeListen(address, port)
+    } catch (err) {
+      // Any other failure, such as no IPv6, is not a busy port.
+      if (isAddrInUse(err)) return true
+    }
+  }
+  return false
+}
+
 function reportBusyPort(
   stdout: { write(chunk: string): unknown },
   port: number,
@@ -87,11 +176,7 @@ function reportBusyPort(
   stdout.write(`Port ${port} is in use, trying ${port + 1}...\n`)
 }
 
-/**
- * Bun.serve reports unassignable hosts as EADDRINUSE; probing port 0 via
- * node:net surfaces the real OS error (e.g. EADDRNOTAVAIL) before port scan.
- */
-function probeBindableHost(hostname: string): Promise<void> {
+function probeListen(hostname: string, port: number): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     const probe = createNetServer()
     probe.once('error', (err) => {
@@ -100,7 +185,7 @@ function probeBindableHost(hostname: string): Promise<void> {
     probe.once('listening', () => {
       probe.close(() => resolvePromise())
     })
-    probe.listen(0, hostname)
+    probe.listen(port, hostname)
   })
 }
 
@@ -110,27 +195,41 @@ async function startBunServer(
   stdout: { write(chunk: string): unknown },
   onListening?: (port: number) => void,
 ): Promise<RunningServer> {
+  const listen: Listen = async (hostname, port) => {
+    const bunServer = Bun.serve({
+      fetch: app.fetch,
+      hostname,
+      port,
+      // SSE keepalive comments reset the idle timer. Raise the timeout to
+      // its maximum instead of disabling it (0), so ordinary idle
+      // connections stay bounded.
+      idleTimeout: 255,
+    })
+    return {
+      port: bunServer.port ?? port,
+      async close(): Promise<void> {
+        await bunServer.stop(true)
+      },
+    }
+  }
+
   let port = config.port
   let hostVerified = false
   while (true) {
+    if (port < 65535 && (await isPortTaken(config.hostname, port))) {
+      reportBusyPort(stdout, port)
+      port += 1
+      continue
+    }
     try {
-      const bunServer = Bun.serve({
-        fetch: app.fetch,
-        hostname: config.hostname,
-        port,
-        // SSE keepalive comments reset the idle timer. Raise the timeout to
-        // its maximum instead of disabling it (0), so ordinary idle
-        // connections stay bounded.
-        idleTimeout: 255,
-      })
-      const boundPort = bunServer.port ?? port
-      onListening?.(boundPort)
+      const server = isLocalhost(config.hostname)
+        ? await listenLoopbacks(port, listen)
+        : await listen(config.hostname, port)
+      onListening?.(server.port)
       return {
-        port: boundPort,
+        port: server.port,
         hostname: config.hostname,
-        async close(): Promise<void> {
-          await bunServer.stop(true)
-        },
+        close: () => server.close(),
       }
     } catch (err) {
       if (!isAddrInUse(err) || port >= 65535) {
@@ -138,7 +237,9 @@ async function startBunServer(
       }
       if (!hostVerified) {
         try {
-          await probeBindableHost(config.hostname)
+          // Bun.serve reports unassignable hosts as EADDRINUSE; port 0 via
+          // node:net surfaces the real OS error before the port scan.
+          await probeListen(config.hostname, 0)
         } catch (probeErr) {
           throw listenError(probeErr, config.hostname, port)
         }
@@ -156,25 +257,38 @@ async function startNodeServer(
   stdout: { write(chunk: string): unknown },
   onListening?: (port: number) => void,
 ): Promise<RunningServer> {
-  const server = createAdaptorServer({ fetch: app.fetch }) as HttpServer
-  server.keepAliveTimeout = 72000
+  const listen: Listen = async (hostname, port) => {
+    const server = createAdaptorServer({ fetch: app.fetch }) as HttpServer
+    server.keepAliveTimeout = 72000
+    await listenNode(server, port, hostname)
+    const addr = server.address()
+    return {
+      port: typeof addr === 'object' && addr ? addr.port : port,
+      close(): Promise<void> {
+        return new Promise((resolveClose) => {
+          server.close(() => resolveClose())
+          server.closeAllConnections()
+        })
+      },
+    }
+  }
 
   let port = config.port
   while (true) {
+    if (port < 65535 && (await isPortTaken(config.hostname, port))) {
+      reportBusyPort(stdout, port)
+      port += 1
+      continue
+    }
     try {
-      await listenNode(server, port, config.hostname)
-      const addr = server.address()
-      const boundPort = typeof addr === 'object' && addr ? addr.port : port
-      onListening?.(boundPort)
+      const server = isLocalhost(config.hostname)
+        ? await listenLoopbacks(port, listen)
+        : await listen(config.hostname, port)
+      onListening?.(server.port)
       return {
-        port: boundPort,
+        port: server.port,
         hostname: config.hostname,
-        close(): Promise<void> {
-          return new Promise((resolveClose) => {
-            server.close(() => resolveClose())
-            server.closeAllConnections()
-          })
-        },
+        close: () => server.close(),
       }
     } catch (err) {
       if (!isAddrInUse(err) || port >= 65535) {
