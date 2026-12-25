@@ -18,7 +18,14 @@ export interface BuildsPayload {
   builds: BuildInfo[]
 }
 
-export type SortKey = 'name' | 'modified' | 'size'
+export type SortKey = 'name' | 'compression' | 'modified' | 'size'
+
+export type SortDir = 'asc' | 'desc'
+
+export interface SortState {
+  key: SortKey
+  dir: SortDir
+}
 
 /**
  * Live server-event connection status feeding the freshness derivation.

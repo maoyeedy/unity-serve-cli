@@ -1,5 +1,6 @@
 import { mount } from 'svelte'
 import App from './App.svelte'
+import { DEFAULT_SORT, filterAndSortBuilds, shownBuild } from './format.ts'
 import type { InitialUiState } from './types.ts'
 
 function readInitialState(): InitialUiState | null {
@@ -25,7 +26,11 @@ if (initial && target) {
     target,
     props: {
       ...initial,
-      selectedPath: initial.builds[0]?.path ?? null,
+      selectedPath:
+        shownBuild(
+          filterAndSortBuilds(initial.builds, '', DEFAULT_SORT.key),
+          null,
+        )?.path ?? null,
       bootTag: '',
     },
   })

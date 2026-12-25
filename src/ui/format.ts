@@ -1,13 +1,22 @@
 import type { BuildInfo } from '../scanner.ts'
-import type { BuildsPayload, FreshnessInput, SortKey } from './types.ts'
+import type {
+  BuildsPayload,
+  FreshnessInput,
+  SortDir,
+  SortKey,
+  SortState,
+} from './types.ts'
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 * 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  let value = bytes / 1024
+  let unit = 0
+  // The next unit also when only the rounding reaches 1024.
+  while (unit < 2 && Number(value.toFixed(1)) >= 1024) {
+    value /= 1024
+    unit += 1
   }
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+  return `${value.toFixed(1)} ${['KB', 'MB', 'GB'][unit]}`
 }
 
 function pad2(value: number): string {
@@ -17,9 +26,8 @@ function pad2(value: number): string {
 export function formatModifiedAt(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return 'Unknown'
-  // Explicit UTC so SSR and client render the same wall time regardless
-  // of the viewer's timezone.
-  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())} ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`
+  // Local time: a build made at 14:30 on this PC says 14:30.
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`
 }
 
 export function encodingSummary(build: BuildInfo): string {
@@ -32,32 +40,124 @@ export function encodingSummary(build: BuildInfo): string {
   return [...encodings].join(', ')
 }
 
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
+/**
+ * What the page calls a build: its folders below the served one, so that two
+ * folders with one name can be told apart. A root build has its own name.
+ */
+export function buildLabel(build: Pick<BuildInfo, 'name' | 'path'>): string {
+  const segments = build.path.split('/').filter(Boolean)
+  return segments.length === 0
+    ? build.name
+    : segments.map(decodeSegment).join('/')
+}
+
+/** The column names that fit a narrow window. */
+export function compressionShort(compression: string): string {
+  if (compression === 'Uncompressed') return 'None'
+  if (compression === 'Decompression fallback') return 'Fallback'
+  return compression
+}
+
+export const DEFAULT_SORT: SortState = { key: 'modified', dir: 'desc' }
+
+/** The direction of the first click on a column. */
+export const NATURAL_DIR: Record<SortKey, SortDir> = {
+  name: 'asc',
+  compression: 'asc',
+  modified: 'desc',
+  size: 'desc',
+}
+
+/** A click on the sorted column turns it round; another one takes over. */
+export function toggleSort(current: SortState, key: SortKey): SortState {
+  if (current.key !== key) return { key, dir: NATURAL_DIR[key] }
+  return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+}
+
+function compareLabels(a: BuildInfo, b: BuildInfo): number {
+  return (
+    buildLabel(a).localeCompare(buildLabel(b)) || a.path.localeCompare(b.path)
+  )
+}
+
+/** Ascending order of one column, 0 for a tie. */
+function compareBy(key: SortKey, a: BuildInfo, b: BuildInfo): number {
+  if (key === 'name') return compareLabels(a, b)
+  if (key === 'compression') {
+    return a.compressionType.localeCompare(b.compressionType)
+  }
+  if (key === 'size') return a.size - b.size
+  return Date.parse(a.modifiedAt) - Date.parse(b.modifiedAt) || 0
+}
+
 export function filterAndSortBuilds(
   builds: readonly BuildInfo[],
   query: string,
-  sortBy: SortKey,
+  key: SortKey,
+  dir: SortDir = NATURAL_DIR[key],
 ): BuildInfo[] {
   const needle = query.trim().toLowerCase()
   const filtered = needle
-    ? builds.filter(
-        (build) =>
-          build.name.toLowerCase().includes(needle) ||
-          build.path.toLowerCase().includes(needle) ||
-          build.compressionType.toLowerCase().includes(needle),
+    ? builds.filter((build) =>
+        [buildLabel(build), build.path, build.compressionType].some((text) =>
+          text.toLowerCase().includes(needle),
+        ),
       )
     : [...builds]
 
-  filtered.sort((a, b) => {
-    if (sortBy === 'modified') {
-      const diff = Date.parse(b.modifiedAt) - Date.parse(a.modifiedAt)
-      if (!Number.isNaN(diff) && diff !== 0) return diff
-    } else if (sortBy === 'size') {
-      const diff = b.size - a.size
-      if (diff !== 0) return diff
-    }
-    return a.name.localeCompare(b.name)
-  })
-  return filtered
+  const sign = dir === 'asc' ? 1 : -1
+  // Ties go by name, A first, in either direction.
+  return filtered.sort(
+    (a, b) => sign * compareBy(key, a, b) || compareLabels(a, b),
+  )
+}
+
+/**
+ * The build the page shows: the chosen one while it is in the list, else the
+ * first. The choice itself is kept, so it comes back with its build.
+ */
+export function shownBuild(
+  visible: readonly BuildInfo[],
+  chosenPath: string | null,
+): BuildInfo | null {
+  return (
+    visible.find((build) => build.path === chosenPath) ?? visible[0] ?? null
+  )
+}
+
+/** The order in words, for when the sorted column is too narrow to show. */
+export function sortWords({ key, dir }: SortState): string {
+  if (key === 'modified')
+    return dir === 'desc' ? 'Newest first' : 'Oldest first'
+  if (key === 'size') return dir === 'desc' ? 'Largest first' : 'Smallest first'
+  return key === 'compression' ? 'By compression' : 'By name'
+}
+
+/** The count, with the total size, or how many a filter leaves. */
+export function buildTotals(
+  builds: readonly BuildInfo[],
+  visibleCount: number,
+  query: string,
+): string {
+  const noun = builds.length === 1 ? 'build' : 'builds'
+  if (builds.length === 0) return `0 ${noun}`
+  if (query.trim()) return `${visibleCount} of ${builds.length} ${noun}`
+  const size = builds.reduce((sum, build) => sum + build.size, 0)
+  return `${builds.length} ${noun}, ${formatBytes(size)}`
+}
+
+/** An example of serving another folder. A prerelease is on the next tag. */
+export function exampleCommand(version: string): string {
+  const tag = version.includes('-') ? '@next' : ''
+  return `npx lanyard-webgl${tag} "path/to/Builds"`
 }
 
 export const SPLIT_STORAGE_KEY = 'lanyard.split'
@@ -141,9 +241,8 @@ export interface ReconciledBuilds extends BuildsStateSlice {
 }
 
 /**
- * Applies a BuildsPayload (SSE event or refresh) deterministically: keeps
- * the selection while its build still exists, otherwise selects the first
- * build, and adopts the payload's targetDir/hasRootBuild so root-build
+ * Applies a BuildsPayload (SSE event or refresh) deterministically: returns
+ * the build to show, the chosen one while it is listed, and adopts the payload's targetDir/hasRootBuild so root-build
  * transitions cannot leave stale UI state.
  */
 export function applyBuildsPayload(
@@ -152,10 +251,10 @@ export function applyBuildsPayload(
 ): ReconciledBuilds {
   const builds = payload.builds
   const selectedPath =
-    current.selectedPath &&
-    builds.some((build) => build.path === current.selectedPath)
-      ? current.selectedPath
-      : (builds[0]?.path ?? null)
+    shownBuild(
+      filterAndSortBuilds(builds, '', DEFAULT_SORT.key),
+      current.selectedPath,
+    )?.path ?? null
   return {
     builds,
     selectedPath,
@@ -166,10 +265,12 @@ export function applyBuildsPayload(
 
 /** Empty-state wording shared by SSR and client reconciliation. */
 export const EMPTY_STATE_COPY = {
-  noBuilds: 'No Unity WebGL builds found in this directory.',
+  noBuilds: (folder: string) => `No builds found in "${folder}"`,
   noBuildsGuidance:
-    'Build into a subfolder here, or serve a Unity build directory directly.',
-  noMatches: 'No builds match the current filter.',
+    'A build is a folder containing index.html and a Build/ folder. New builds from Unity appear here by themselves.',
+  elsewhere:
+    'Builds somewhere else? Stop the server, then serve that folder. Put its path in this example:',
+  noMatches: (query: string) => `No builds match "${query}"`,
   clearFilter: 'Clear Filter',
 } as const
 

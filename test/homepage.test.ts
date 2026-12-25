@@ -252,9 +252,17 @@ describe('scanBuilds and generateHomepage', () => {
   test('formatBytes and filterAndSortBuilds handle units, filtering, and sort modes', () => {
     const sizeCases: ReadonlyArray<readonly [number, string]> = [
       [512, '512 B'],
+      [1023, '1023 B'],
+      [1024, '1.0 KB'],
       [1536, '1.5 KB'],
-      [1048576, '1.00 MB'],
-      [2 * 1024 * 1024 * 1024, '2.00 GB'],
+      [1048524, '1023.9 KB'],
+      [1048575, '1.0 MB'],
+      [1048576, '1.0 MB'],
+      [1073689395, '1023.9 MB'],
+      [1073741823, '1.0 GB'],
+      [1073741824, '1.0 GB'],
+      [40580000, '38.7 MB'],
+      [2 * 1024 * 1024 * 1024, '2.0 GB'],
     ]
     for (const [bytes, expected] of sizeCases) {
       expect(formatBytes(bytes)).toBe(expected)

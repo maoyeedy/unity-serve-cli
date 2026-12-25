@@ -1,5 +1,6 @@
-<!-- sync-kit sha256:9f56e7fc798a219fce433616437c40bbe214cf6b7a4102fbefbcff3c881be6bf from unity-farm/design/kit/svelte/Splitter.svelte; edit there, then sync -->
+<!-- sync-kit sha256:c1a1aebc8b0ef73de7041f460acbf6447e1cc841f1d152c0873f4dafd5704704 from unity-farm/design/kit/svelte/Splitter.svelte; edit there, then sync -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import { clampSize, dragSize, keyMove, type Move, percent, refit, resize } from "./geometry.ts";
 
   interface Props {
@@ -54,7 +55,7 @@
     const row = bar?.parentElement;
     if (!row) return;
     let first = true;
-    const observer = new ResizeObserver(() => {
+    const measure = (): void => {
       const style = getComputedStyle(row);
       available = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       // A hidden row measures 0 and must not shrink the pane to its minimum.
@@ -64,7 +65,10 @@
       // The window shrinking does not overwrite what the user chose.
       const size = refit(value, saved, available, rules());
       if (size !== null) onchange(size, "fit", size);
-    });
+    };
+    // The observer reports after a frame may have been painted, at a size the row has no room for.
+    untrack(measure);
+    const observer = new ResizeObserver(measure);
     observer.observe(row);
     return () => observer.disconnect();
   });

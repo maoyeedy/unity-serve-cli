@@ -212,7 +212,8 @@ function fontFaceRule(base64: string): string {
     "  font-family: 'Inter';",
     '  font-style: normal;',
     '  font-weight: 400 600;',
-    '  font-display: block;',
+    // Never swaps after the first paint, so no text changes its width.
+    '  font-display: optional;',
     `  src: url(data:font/woff2;base64,${base64}) format('woff2');`,
     '  unicode-range: U+0020-007E;',
     '}',

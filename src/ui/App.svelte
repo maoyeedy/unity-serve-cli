@@ -5,16 +5,21 @@
   import Icon from './Icon.svelte'
   import InspectorPane from './InspectorPane.svelte'
   import Splitter from './kit/Splitter.svelte'
+  import StatusMessage, { type Status } from './kit/StatusMessage.svelte'
   import {
     acquireRefreshGate,
     applyBuildsPayload,
+    buildTotals,
     clampSplitPct,
+    DEFAULT_SORT,
     effectiveSplitPct,
     filterAndSortBuilds,
     MIN_BUILDS_PANE_PX,
     MIN_INSPECTOR_PANE_PX,
     presentFreshness,
     releaseRefreshGate,
+    shownBuild,
+    toggleSort,
     REFRESH_BUSY_TITLE,
     REFRESH_IDLE_TITLE,
     SPLIT_DEFAULT_PCT,
@@ -29,6 +34,7 @@
     ConnectionStatus,
     ServerInfoPayload,
     SortKey,
+    SortState,
   } from './types.ts'
 
   const DOT_TONES = {
@@ -54,7 +60,8 @@
   let hasRootBuild = $state(seed.hasRootBuild)
   let selectedPath = $state<string | null>(seed.selectedPath)
   let query = $state('')
-  let sortBy = $state<SortKey>('name')
+  let sort = $state<SortState>(DEFAULT_SORT)
+  let status = $state<Status | null>(null)
   // SSR always renders the Connecting presentation (the old render.ts
   // hardcoded it); the live effect below resolves the real channel state on
   // mount, including 'unsupported' when the browser has no EventSource.
@@ -82,10 +89,13 @@
   const paneWidth = (pct: number): number =>
     Math.round((effectiveSplitPct(pct, rowWidth) / 100) * rowWidth)
 
-  const visible = $derived(filterAndSortBuilds(builds, query, sortBy))
-  const selected = $derived(
-    visible.find((build) => build.path === selectedPath) ?? null,
+  const visible = $derived(
+    filterAndSortBuilds(builds, query, sort.key, sort.dir),
   )
+  // selectedPath is what the user chose; a filter or a rebuild that hides it
+  // shows another build for as long as it lasts.
+  const selected = $derived(shownBuild(visible, selectedPath))
+  const totals = $derived(buildTotals(builds, visible.length, query))
   const freshness = $derived(
     presentFreshness({
       connection,
@@ -95,23 +105,10 @@
       updated,
     }),
   )
-  const countLabel = $derived(
-    query.trim()
-      ? `${visible.length} of ${builds.length} builds`
-      : `${builds.length} ${builds.length === 1 ? 'build' : 'builds'}`,
-  )
 
-  // Selection reconcile (the old render()): keep the selection valid
-  // against the visible list whenever the list or filter changes.
+  // A list that starts empty takes its first build as the choice.
   $effect(() => {
-    if (
-      selectedPath !== null &&
-      !visible.some((build) => build.path === selectedPath)
-    ) {
-      selectedPath = visible[0]?.path ?? null
-    } else if (selectedPath === null && visible[0]) {
-      selectedPath = visible[0].path
-    }
+    if (selectedPath === null && visible[0]) selectedPath = visible[0].path
   })
 
   function focusListEl(): void {
@@ -126,11 +123,10 @@
     window.open(path, '_blank', 'noopener,noreferrer')
   }
 
-  async function copyBuildUrl(path: string): Promise<boolean> {
-    const url = new URL(path, window.location.origin).href
+  async function copyText(text: string): Promise<boolean> {
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url)
+        await navigator.clipboard.writeText(text)
         return true
       }
     } catch {
@@ -140,7 +136,7 @@
     // The fallback takes the focus to select the text; hand it back.
     const focused = document.activeElement
     const area = document.createElement('textarea')
-    area.value = url
+    area.value = text
     area.setAttribute('readonly', '')
     area.style.position = 'fixed'
     area.style.opacity = '0'
@@ -160,9 +156,9 @@
   let copyTimer: ReturnType<typeof setTimeout> | null = null
 
   function handleCopy(): void {
-    if (!selectedPath) return
-    const path = selectedPath
-    void copyBuildUrl(path).then((ok) => {
+    if (!selected) return
+    const url = new URL(selected.path, window.location.origin).href
+    void copyText(url).then((ok) => {
       copyFeedback = {
         text: ok ? 'Copied URL' : 'Copy failed',
         state: ok ? 'ok' : 'error',
@@ -186,16 +182,15 @@
     void tick().then(focusListEl)
   }
 
-  function handleSortChange(value: string): void {
-    if (value === 'name' || value === 'modified' || value === 'size') {
-      sortBy = value
-    }
+  function handleSort(key: SortKey): void {
+    sort = toggleSort(sort, key)
   }
 
   function applyBuilds(data: BuildsPayload): void {
     const reconciled = applyBuildsPayload({ builds, selectedPath }, data)
     builds = reconciled.builds
-    selectedPath = reconciled.selectedPath
+    // selectedPath stays: a build that a rebuild drops for a moment is still
+    // the chosen one when it comes back.
     targetDir = reconciled.targetDir
     hasRootBuild = reconciled.hasRootBuild
     // Every applied payload (SSE or Refresh) advances the builds version so
@@ -212,6 +207,9 @@
     // SSE wins during Refresh: capture the version before fetching so a
     // payload from an older version than an SSE update is not applied.
     const versionAtCapture = buildsVersion
+    // What the page showed before: a live event may bring the news first.
+    const before = JSON.stringify([targetDir, builds, server])
+    status = null
     try {
       const [buildsResult, serverResult] = await Promise.allSettled([
         fetch('/__api/builds', { cache: 'no-store' }),
@@ -245,6 +243,15 @@
         }
       } else {
         serverFailed = true
+      }
+
+      if (!buildsFailed && !serverFailed) {
+        const same = before === JSON.stringify([targetDir, builds, server])
+        status = {
+          text: same ? 'Refreshed, no changes' : 'Refreshed',
+          kind: 'ok',
+          timeout: 3000,
+        }
       }
     } finally {
       releaseRefreshGate(refreshGate)
@@ -337,9 +344,11 @@
     <span class="k-meta k-wide">{server.version}</span>
     <span class="k-sep" aria-hidden="true"></span>
     <button id="refresh-btn" type="button" class="k-btn is-ghost" title={refreshGate.busy ? REFRESH_BUSY_TITLE : REFRESH_IDLE_TITLE} aria-disabled={refreshGate.busy ? 'true' : undefined} aria-busy={refreshGate.busy ? 'true' : undefined} onclick={() => void refreshAll()}><Icon name="arrows-clockwise" tone={refreshGate.busy ? 'is-busy' : ''} />Refresh</button>
+    <span class="k-spacer"></span>
+    <span id="appbar-totals" class="k-readout k-wide u-total" title="Builds on disk and total size">{totals}</span>
   </header>
   <main class="k-workspace" bind:this={workspaceEl}>
-    <BuildsPane builds={visible} totalCount={builds.length} {selectedPath} {query} {sortBy} onquery={(value) => (query = value)} onsort={handleSortChange} onleave={focusListEl} onselect={selectBuild} onlaunch={launchBuild} onclearfilter={handleClearFilter} />
+    <BuildsPane builds={visible} totalCount={builds.length} selectedPath={selected?.path ?? null} {query} {sort} {totals} {targetDir} version={server.version} refreshing={refreshGate.busy} onquery={(value) => (query = value)} onsort={handleSort} onleave={focusListEl} onselect={selectBuild} onlaunch={launchBuild} onclearfilter={handleClearFilter} onrefresh={() => void refreshAll()} oncopytext={copyText} />
     <!-- min and max are the percentage range; rest keeps the inspector usable
          without changing what was asked for. -->
     <Splitter
@@ -357,8 +366,7 @@
   </main>
   <footer class="k-statusbar">
     <span id="status-target" class="u-target" title={targetDir}>{targetDir}</span>
-    <span id="status-count" class="k-num">{countLabel}</span>
-    <span class="u-grow"></span>
+    <StatusMessage message={status} onclear={() => (status = null)} />
     <span id="status-url">{server.localUrl}</span>
     <span>Live via server events</span>
     <span id="freshness-indicator" class="u-freshness {freshness.stateClass}" aria-live="polite" title={freshness.reason}><span class={['k-dot', DOT_TONES[freshness.stateClass]]} aria-hidden="true"></span><span id="freshness-text"><span id="freshness-label">{freshness.label}</span></span></span>

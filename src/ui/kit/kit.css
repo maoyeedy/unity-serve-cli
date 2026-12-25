@@ -1,4 +1,4 @@
-/* sync-kit sha256:88cb2877657f87f6a0df2d527553a1a24149877c17d07ca11d64cd440403f5ea from unity-farm/design/kit/kit.css; edit there, then sync */
+/* sync-kit sha256:21f59fb88c69db35b0601b734d3f2f3254783e2c3f571f9a70452e7b506c29b9 from unity-farm/design/kit/kit.css; edit there, then sync */
 /* Shared design kit: parts. Load after tokens.css. Rules and behavior: ../DESIGN.md.
  * Everything is in the "kit" layer, so any unlayered rule of a tool wins over it.
  * State comes from native attributes (disabled, checked, aria-*); is-* marks the rest. */
@@ -113,7 +113,7 @@
   .k-statusbar { height: var(--h-statusbar); border-top: 1px solid var(--divider); color: var(--text-secondary); font-size: var(--fs-note); }
   .k-statusbar > * { flex: none; }
   /* The one slot whose text changes: it takes the free width, so nothing else moves. */
-  .k-status-msg { flex: 1 1 0; display: flex; align-items: center; gap: var(--space-md); min-width: 0; color: var(--text-primary); }
+  .k-status-msg { flex: 1 1 0; align-self: stretch; display: flex; align-items: center; gap: var(--space-md); min-width: 0; color: var(--text-primary); }
   .k-status-msg > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .k-status-msg.is-ok { color: var(--sev-ok); }
   .k-status-msg.is-warn { color: var(--sev-warn); }
@@ -203,7 +203,8 @@
     min-height: var(--h-row);
     margin: 1px 0 1px var(--space-sm);
     padding: var(--space-xs) var(--space-md);
-    padding-left: calc(var(--space-sm) + var(--depth, 0) * var(--indent));
+    /* The indent stops growing, so a deep name keeps some width. */
+    padding-left: calc(var(--space-sm) + min(var(--depth, 0) * var(--indent), 40%));
     border-radius: var(--radius-md);
     line-height: 14px;
     cursor: pointer;

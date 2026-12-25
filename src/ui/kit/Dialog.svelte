@@ -1,4 +1,4 @@
-<!-- sync-kit sha256:dcae9ddd2c3956c3deab3bc650a3951d37c8869cebd8fad25eb7373a1f5f3542 from unity-farm/design/kit/svelte/Dialog.svelte; edit there, then sync -->
+<!-- sync-kit sha256:f201ffe26bed0468e3fff51cf54870a665c69271ef40432553f359717fa65bc1 from unity-farm/design/kit/svelte/Dialog.svelte; edit there, then sync -->
 <script lang="ts">
   import { type Snippet, tick } from "svelte";
 
@@ -72,7 +72,8 @@
   }
 </script>
 
-<!-- A second Escape closes without "cancel", so the key itself is stopped while locked. -->
+<!-- Chrome can close on Escape without "cancel", and takes a dialog opened by an Escape together with
+     the one under it. So the key is stopped and answered here, by the top dialog only. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <dialog
   bind:this={dialog}
@@ -80,7 +81,10 @@
   aria-labelledby="{id}-title"
   tabindex="-1"
   onkeydown={(e) => {
-    if (e.key === "Escape" && locked) e.preventDefault();
+    // A menu or filter inside has already used an Escape it prevented.
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    cancel();
   }}
   oncancel={(e) => {
     e.preventDefault();

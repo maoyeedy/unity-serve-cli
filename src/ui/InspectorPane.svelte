@@ -2,12 +2,14 @@
   import type { Snippet } from 'svelte'
   import type { BuildInfo } from '../scanner.ts'
   import {
+    buildLabel,
     encodingSummary,
     foldoutKeyAction,
     formatBytes,
     formatModifiedAt,
   } from './format.ts'
   import Icon from './Icon.svelte'
+  import { cutText } from './kit/cutText.ts'
   import type { ServerInfoPayload } from './types.ts'
 
   interface Props {
@@ -27,6 +29,9 @@
     oncopy,
     ontoggle,
   }: Props = $props()
+
+  const title = $derived(selected === null ? '' : buildLabel(selected))
+  const cutTitle = $derived(cutText(title))
 
   // ArrowRight opens a closed section and ArrowLeft closes an open one;
   // every other key (including native Enter/Space) is left untouched.
@@ -78,7 +83,11 @@
 <section id="inspector-pane" class="k-pane u-pane-right" aria-label="Build inspector">
   <div class="k-panebar">
     <Icon name="package" />
-    <h2 class="k-title u-cell">{selected?.name ?? 'Inspector'}</h2>
+    {#if selected === null}
+      <h2 class="k-title">Inspector</h2>
+    {:else}
+      <h2 class="k-title u-grow u-cell" {@attach cutTitle}>{title}</h2>
+    {/if}
   </div>
   <div class="k-scroll">
     {#if selected === null}

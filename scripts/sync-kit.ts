@@ -1,4 +1,4 @@
-/* sync-kit sha256:1900d5a42adf072b95908c09d63fad07bccddb3f027203b4be811b8f2e2331f2 from unity-farm/scripts/sync-kit.ts; edit there, then sync */
+/* sync-kit sha256:c781b945904c761c7687a09d2ebe6d3d58845d105f29f4eab0acc52e50125b57 from unity-farm/scripts/sync-kit.ts; edit there, then sync */
 // sync-kit.ts -- copy the design kit into a member, and check that the copies are untouched.
 // Usage: bun scripts/sync-kit.ts <member> [--check]      in the farm
 //        bun scripts/sync-kit.ts --check                 in a member, which gets its own copy
@@ -36,7 +36,8 @@ const TARGETS: Record<string, Target> = {
 
 const CHECKER = "scripts/sync-kit.ts";
 const MANIFEST = "scripts/sync-kit.json";
-const FONTS = ["inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2", "INTER-LICENSE.txt"];
+// Files by their path under design/assets/fonts; the icons' licence ships beside the font's.
+const FONTS = ["inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2", "INTER-LICENSE.txt", "../PHOSPHOR-LICENSE.txt"];
 const HEADER = /^(?:\/\*|<!--|\/\/) sync-kit sha256:([0-9a-f]{64}) [^\n]*\n/;
 
 const here = join(import.meta.dir, "..");
@@ -69,7 +70,7 @@ function expected(target: Target): Map<string, string | Uint8Array> {
     if (!/\.(svelte|ts)$/.test(name) || name === "vite.config.ts") continue;
     text(`design/kit/svelte/${name}`, `${target.svelte}/${name}`);
   }
-  for (const name of FONTS) files.set(`${target.fonts}/${name}`, content(join(here, "design/assets/fonts", name)));
+  for (const name of FONTS) files.set(`${target.fonts}/${basename(name)}`, content(join(here, "design/assets/fonts", name)));
   text("scripts/sync-kit.ts", CHECKER);
   return files;
 }

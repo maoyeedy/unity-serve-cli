@@ -8,7 +8,7 @@ import {
   LOCAL_CSS,
   TOKENS_CSS,
 } from './assets.generated.ts'
-import { filterAndSortBuilds } from './format.ts'
+import { DEFAULT_SORT, filterAndSortBuilds } from './format.ts'
 import { renderApp } from './ssr.generated.js'
 import type { AppProps, InitialUiState, ServerInfoPayload } from './types.ts'
 
@@ -40,7 +40,7 @@ export function escapeInlineScript(js: string): string {
  * Svelte's context-aware escaping covers it.
  */
 export function renderBuildsPage(options: RenderBuildsPageOptions): string {
-  const sortedBuilds = filterAndSortBuilds(options.builds, '', 'name')
+  const sortedBuilds = filterAndSortBuilds(options.builds, '', DEFAULT_SORT.key)
   const selected = sortedBuilds[0] ?? null
 
   const initialState: InitialUiState = {
@@ -74,6 +74,9 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<link rel="icon" href="data:,">',
     '<title>lanyard</title>',
+    // No paint before the whole server-rendered page is parsed: a long list
+    // would otherwise paint without the status bar below it.
+    '<link rel="expect" href="#lanyard-state" blocking="render">',
     `<style>${FONT_CSS}\n${TOKENS_CSS}\n${KIT_CSS}\n${LOCAL_CSS}\n${COMPONENT_CSS}</style>`,
     `<script>${escapeInlineScript(BOOT_JS)}</script>`,
     '</head>',

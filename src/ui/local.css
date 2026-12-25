@@ -5,40 +5,56 @@
 .u-pane-left {
   flex: 0 1 var(--split-pct, 60%);
   min-width: 220px;
+  container: builds / inline-size;
 }
 .u-pane-right {
   flex: 1 1 0;
   min-width: 340px;
 }
 
-/* A narrow pane puts the sort under the filter, which needs its width. */
-.u-tools {
-  flex-wrap: wrap;
-  height: auto;
-  min-height: var(--h-toolbar);
-  padding-block: var(--space-xs);
-}
-.u-tools > label {
-  flex: 1 1 192px;
-}
-
-/* Builds list: columns only */
+/* Builds list: columns only. A two-line name grows its row, and every cell
+   stays on the first line. */
 .u-cols {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 66px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 112px 66px 24px;
+  align-items: start;
+  align-content: center;
 }
-.u-sort {
+.u-col {
   display: flex;
-  width: 132px;
+  min-width: 0;
 }
-.u-sort > * {
-  flex: 1 1 0;
+.u-col-size {
+  justify-content: flex-end;
 }
-.u-name {
+.u-build-name {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-sm);
   min-width: 0;
+}
+/* The name's slot is as wide as the column leaves it, whatever its text, so
+   the tag beside it stays put. The name wraps to at most two lines. */
+.u-name-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.u-name-text > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A two-line row is padded like a one-line row. */
+.k-row.is-tall {
+  /* kit-allow: is-tall only marks a row whose name may wrap; one that does not must be as high as any row. */
+  padding-block: var(--space-xs);
+}
+/* Every row keeps the tag's room, so a new tag moves nothing. */
+.u-no-tag {
+  visibility: hidden;
 }
 .u-link {
   color: inherit;
@@ -50,8 +66,123 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.u-end {
-  text-align: right;
+.u-row-launch {
+  margin-block: calc(-1 * var(--space-xs));
+  visibility: hidden;
+}
+.k-row:is(:hover, .is-selected) .u-row-launch {
+  visibility: visible;
+}
+.u-mt-short {
+  display: none;
+}
+@container builds (max-width: 699px) {
+  .u-mt-long {
+    display: none;
+  }
+  .u-mt-short {
+    display: inline;
+  }
+}
+@media (max-width: 960px) {
+  .u-cols {
+    grid-template-columns: minmax(0, 1fr) 46px 106px 58px 24px;
+  }
+  .u-build-name > .u-cube {
+    display: none;
+  }
+}
+/* The default width at 800px: the format, also in the inspector, gives the name
+   room for a dated name in two lines. */
+@container builds (max-width: 499px) {
+  .u-cols {
+    grid-template-columns: minmax(0, 1fr) 106px 58px 24px;
+  }
+  .u-col-compression,
+  .u-build-compression {
+    display: none;
+  }
+}
+/* Splitter dragged narrow: drop the date before the name gets crushed. */
+@container builds (max-width: 399px) {
+  .u-cols {
+    grid-template-columns: minmax(0, 1fr) 58px 24px;
+  }
+  .u-col-compression,
+  .u-build-compression,
+  .u-col-modified,
+  .u-build-modified {
+    display: none;
+  }
+}
+/* The narrowest pane leaves the name the room the size would take. */
+@container builds (max-width: 299px) {
+  .u-cols {
+    grid-template-columns: minmax(0, 1fr) 24px;
+  }
+  .u-col-size,
+  .u-cols > .k-row-meta {
+    display: none;
+  }
+}
+/* The sorted column's order, in words, once the column is hidden. Its slot is
+   always there, so showing or changing it moves nothing. */
+.u-sorted {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  visibility: hidden;
+}
+@container builds (max-width: 499px) {
+  .u-sorted.u-by-compression {
+    visibility: visible;
+  }
+}
+@container builds (max-width: 399px) {
+  .u-sorted.u-by-modified {
+    visibility: visible;
+  }
+}
+@container builds (max-width: 299px) {
+  .u-sorted.u-by-size {
+    visibility: visible;
+  }
+  /* The words and the totals need the title's room. */
+  .u-pane-left .k-panebar > .k-title {
+    display: none;
+  }
+  .u-pane-left .u-total {
+    min-width: 0;
+  }
+}
+/* A button whose label changes keeps the width of its longest one. */
+.u-steady {
+  display: inline-grid;
+  align-content: center;
+  justify-items: center;
+}
+.u-steady::after {
+  content: attr(data-widest);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.u-command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: 100%;
+}
+.u-command-text {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: left;
+}
+/* A total that changes keeps its box and where its text starts. */
+.u-total {
+  min-width: 144px;
 }
 .u-wrap {
   max-width: 100%;
@@ -81,6 +212,14 @@
   align-items: center;
   gap: var(--space-md);
 }
+/* Takes what is left of the line, so a message never wraps the buttons. */
+.u-feedback {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .u-feedback[data-state='ok'] {
   color: var(--sev-ok);
 }
@@ -99,6 +238,10 @@
 }
 .u-grow {
   flex: 1 1 0;
+}
+/* The path gives way, so a status message stays readable at 800px. */
+.k-statusbar > .k-status-msg {
+  flex: 1 0 128px;
 }
 .u-freshness {
   display: inline-flex;

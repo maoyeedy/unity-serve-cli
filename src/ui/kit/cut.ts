@@ -1,4 +1,4 @@
-/* sync-kit sha256:3716f9a68259c6daceadce5d812bfcf4588b33dfdc92206f2acd9fc5a470cf08 from unity-farm/design/kit/svelte/cut.ts; edit there, then sync */
+/* sync-kit sha256:81a160cf77190682754176827acb5479112984e240229382d99702d2fbdcd61c from unity-farm/design/kit/svelte/cut.ts; edit there, then sync */
 // Cut user data so the part that differs stays: names and paths in the middle, links at the start.
 
 export type CutAt = "middle" | "start";
@@ -12,15 +12,24 @@ export function cut(text: string, at: CutAt, keep: number): string {
   return text.slice(0, keep - tail) + "..." + text.slice(text.length - tail);
 }
 
-/** The longest cut that `fits`, never fewer than four characters. */
-export function fitText(text: string, at: CutAt, fits: (candidate: string) => boolean): string {
-  if (fits(text)) return text;
+/** The search for the longest cut that fits, never under four characters: yields a candidate, takes whether it
+ *  fits and returns the text to show. A caller with many elements can so ask about all of them at once. */
+export function* fitting(text: string, at: CutAt): Generator<string, string, boolean> {
+  if (yield text) return text;
   let low = Math.min(4, text.length);
   let high = text.length - 1;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    if (fits(cut(text, at, mid))) low = mid;
+    if (yield cut(text, at, mid)) low = mid;
     else high = mid - 1;
   }
   return cut(text, at, low);
+}
+
+/** The longest cut that `fits`, never fewer than four characters. */
+export function fitText(text: string, at: CutAt, fits: (candidate: string) => boolean): string {
+  const search = fitting(text, at);
+  let step = search.next();
+  while (!step.done) step = search.next(fits(step.value));
+  return step.value;
 }
