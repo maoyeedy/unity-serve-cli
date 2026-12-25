@@ -22,13 +22,14 @@
   "files": [
     "dist/cli.js",
     "FONT-LICENSE.txt",
+    "PHOSPHOR-LICENSE.txt",
     "LICENSE.md",
     "README.md"
   ],
   "scripts": {
     "build": "bun run build:ui && bun build src/cli.ts --outfile dist/cli.js --target node --format esm --minify && bun scripts/check-bundle.ts",
     "build:ui": "bun scripts/build-ui.ts",
-    "check": "bun run build && bun run typecheck && bun run lint && bun run fmt:check && bun test && bun run routes",
+    "check": "bun scripts/sync-kit.ts --check && bun run build && bun run typecheck && bun run lint && bun run fmt:check && bun test && bun run routes",
     "dev": "bun --watch src/cli.ts",
     "fmt": "bun fmt --no-script",
     "fmt:check": "bun fmt --no-script --check",

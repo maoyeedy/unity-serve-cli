@@ -1,0 +1,118 @@
+/* What lanyard needs beyond the kit: the two panes, the build columns and
+   placement of kit parts. */
+
+/* Panes. The boot script sets --split-pct before the first paint. */
+.u-pane-left {
+  flex: 0 1 var(--split-pct, 60%);
+  min-width: 220px;
+}
+.u-pane-right {
+  flex: 1 1 0;
+  min-width: 340px;
+}
+
+/* A narrow pane puts the sort under the filter, which needs its width. */
+.u-tools {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--h-toolbar);
+  padding-block: var(--space-xs);
+}
+.u-tools > label {
+  flex: 1 1 192px;
+}
+
+/* Builds list: columns only */
+.u-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 66px;
+}
+.u-sort {
+  display: flex;
+  width: 132px;
+}
+.u-sort > * {
+  flex: 1 1 0;
+}
+.u-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.u-link {
+  color: inherit;
+  text-decoration: none;
+}
+.u-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.u-end {
+  text-align: right;
+}
+.u-wrap {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Inspector */
+.u-headers {
+  --w-label: var(--w-label-wide);
+}
+.u-art-type {
+  width: 76px;
+}
+.u-art-enc {
+  width: 68px;
+}
+.u-art-size {
+  width: 68px;
+}
+.u-art-file {
+  overflow-wrap: anywhere;
+}
+.u-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+.u-feedback[data-state='ok'] {
+  color: var(--sev-ok);
+}
+.u-feedback[data-state='error'] {
+  color: var(--sev-err);
+}
+
+/* Status bar. The hidden ::after reserves the longest freshness label, so
+   the address before it never moves. */
+.u-target {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.u-grow {
+  flex: 1 1 0;
+}
+.u-freshness {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+#freshness-text {
+  display: inline-grid;
+}
+#freshness-label,
+#freshness-text::after {
+  grid-area: 1 / 1;
+}
+#freshness-text::after {
+  content: 'Live updates unavailable';
+  visibility: hidden;
+}

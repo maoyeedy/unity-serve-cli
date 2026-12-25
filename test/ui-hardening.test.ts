@@ -10,7 +10,6 @@ import {
   nextSelectionIndex,
   presentFreshness,
   releaseRefreshGate,
-  rowIdForPath,
   structuralFocusTarget,
 } from '../src/ui/format.ts'
 import type { FreshnessInput } from '../src/ui/types.ts'
@@ -39,19 +38,6 @@ describe('formatModifiedAt renders explicit UTC', () => {
   })
 })
 
-describe('rowIdForPath is collision-resistant', () => {
-  test('distinct paths that collided under the 31-multiplier hash differ', () => {
-    // '/Aa/' and '/BB/' produced the same id with the previous hash.
-    expect(rowIdForPath('/Aa/')).not.toBe(rowIdForPath('/BB/'))
-  })
-
-  test('is deterministic for SSR and client and stays a valid id', () => {
-    const first = rowIdForPath('/has%20space/')
-    expect(rowIdForPath('/has%20space/')).toBe(first)
-    expect(first).toMatch(/^build-row-[a-z0-9]+$/)
-  })
-})
-
 describe('clampSplitPct clamps requests to the allowed range', () => {
   const cases: ReadonlyArray<readonly [number, number]> = [
     [10, 25],
@@ -59,8 +45,8 @@ describe('clampSplitPct clamps requests to the allowed range', () => {
     [55, 55],
     [75, 75],
     [90, 75],
-    [Number.NaN, 55],
-    [Number.POSITIVE_INFINITY, 55],
+    [Number.NaN, 60],
+    [Number.POSITIVE_INFINITY, 60],
   ]
   for (const [input, expected] of cases) {
     test(`clampSplitPct(${input}) === ${expected}`, () => {
@@ -74,17 +60,17 @@ describe('effectiveSplitPct clamps the request to available pixels', () => {
   const cases: ReadonlyArray<readonly [number, number, number]> = [
     [25, 1000, 25],
     [55, 1000, 55],
-    // 75% of 1000px leaves only 244px for the inspector (< 260px minimum).
-    [75, 1000, 73.4],
+    // 75% of 1000px leaves only 242px for the inspector (< 340px minimum).
+    [75, 1000, 65.2],
     // 25% of 800px is 200px (< 220px minimum for the builds pane).
     [25, 800, 27.5],
-    // 75% of 800px leaves 194px for the inspector.
-    [75, 800, 66.75],
+    // 75% of 800px leaves 192px for the inspector.
+    [75, 800, 56.5],
     // Very narrow workspace: both minimums cannot hold, inspector wins.
-    [55, 500, 46.8],
+    [55, 500, 30.4],
     // Requests outside the percentage range clamp first.
     [10, 1000, 25],
-    [95, 1000, 73.4],
+    [95, 1000, 65.2],
   ]
   for (const [requested, width, expected] of cases) {
     test(`effectiveSplitPct(${requested}, ${width}) === ${expected}`, () => {

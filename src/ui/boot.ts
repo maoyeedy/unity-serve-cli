@@ -2,7 +2,6 @@ import {
   clampSplitPct,
   effectiveSplitPct,
   LEGACY_SPLIT_STORAGE_KEY,
-  NARROW_VIEWPORT_MAX_PX,
   SPLIT_DEFAULT_PCT,
   SPLIT_MAX_PCT,
   SPLIT_MIN_PCT,
@@ -24,19 +23,15 @@ export function parseSavedSplit(raw: string | null): number {
 }
 
 /**
- * Pure pre-paint split decision shared by both boot embeddings. At narrow
- * viewports the panes stack and no pixel clamp applies; otherwise the
- * request is clamped so both panes keep their minimum pixel widths.
+ * Pure pre-paint split decision shared by both boot embeddings: the request
+ * is clamped so both panes keep their minimum pixel widths.
  */
 export function computeBootSplit(
   savedRaw: string | null,
   workspaceWidthPx: number,
-  narrow: boolean,
 ): BootSplit {
   const requested = parseSavedSplit(savedRaw)
-  const raw = narrow
-    ? requested
-    : effectiveSplitPct(requested, workspaceWidthPx)
+  const raw = effectiveSplitPct(requested, workspaceWidthPx)
   return { requested, effective: Math.round(raw * 100) / 100 }
 }
 
@@ -58,20 +53,15 @@ export function readSavedSplit(
 }
 
 /**
- * Workspace width derived from the shared root border token, so the head
+ * Width the panes share, from the kit's workspace padding token, so the head
  * embedding can estimate it before the workspace element exists.
  */
 function estimateWorkspaceWidthPx(): number {
   const root = document.documentElement
-  const border = Number.parseFloat(
-    getComputedStyle(root).getPropertyValue('--shell-border-width'),
+  const padding = Number.parseFloat(
+    getComputedStyle(root).getPropertyValue('--space-sm'),
   )
-  const chrome = Number.isFinite(border) ? border * 2 : 0
-  return root.clientWidth - chrome
-}
-
-function isNarrowViewport(): boolean {
-  return window.matchMedia(`(max-width: ${NARROW_VIEWPORT_MAX_PX}px)`).matches
+  return root.clientWidth - (Number.isFinite(padding) ? padding * 2 : 0)
 }
 
 /**
@@ -85,11 +75,10 @@ export function applyBootSplit(): void {
   const { requested, effective } = computeBootSplit(
     readSavedSplit(),
     estimateWorkspaceWidthPx(),
-    isNarrowViewport(),
   )
   root.dataset.requestedSplit = String(requested)
   root.style.setProperty('--split-pct', `${effective}%`)
-  const splitter = document.getElementById('pane-splitter')
+  const splitter = document.querySelector('.k-splitter')
   if (splitter) {
     splitter.setAttribute('aria-valuemin', String(SPLIT_MIN_PCT))
     splitter.setAttribute('aria-valuemax', String(SPLIT_MAX_PCT))

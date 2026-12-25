@@ -6,27 +6,30 @@ import { build as viteBuild } from 'vite'
 
 const ROOT = resolve(import.meta.dir, '..')
 
-// Offline Inter fonts (SIL OFL 1.1, see FONT-LICENSE.txt), ASCII-subset
-// WOFF2 derived from Unity 7000.0.0b1's shipped Inter. Each source file
-// holds the unwrapped base64 of the WOFF2 bytes; the build validates the
+// Offline Inter font (SIL OFL 1.1, see FONT-LICENSE.txt): one variable
+// WOFF2 for weights 400 to 600, cut from the kit's Latin file
+// (src/ui/kit/fonts/inter-latin-wght-normal.woff2) with fontTools:
+//   fonttools varLib.instancer <kit file> wght=400:600 -o limited.ttf
+//   pyftsubset limited.ttf --unicodes=U+0020-007E --flavor=woff2
+//     --layout-features+=tnum --no-hinting --desubroutinize
+// The source file holds the unwrapped base64 of the WOFF2 bytes; the build validates the
 // decoded signature and exact byte length before embedding.
-const FONTS = [
-  { file: 'inter-regular.woff2.base64', weight: 400, bytes: 8328 },
-  { file: 'inter-semibold.woff2.base64', weight: 600, bytes: 8628 },
-] as const
+const FONT = { file: 'inter-latin-400-600.woff2.base64', bytes: 19128 }
 
-// UTF-8 byte budgets, defined here and re-baselined for the Svelte 5
-// runtime; the performance-gate decision lives in docs/roadmap.md.
+// UTF-8 byte budgets, defined here and re-baselined for the design kit: one
+// variable font for 400, 500 and 600 (was two static ones under 24 KiB), and
+// the kit's sheets in place of the theme and layout ones (8 and 16 KiB); the performance-gate decision lives in docs/roadmap.md.
 // 1 KiB = 1024 bytes.
 const BUDGETS = {
   clientJs: 128 * 1024,
   bootJs: 4 * 1024,
-  layoutCss: 16 * 1024,
-  themeCss: 8 * 1024,
-  fontCss: 24 * 1024,
+  tokensCss: 4 * 1024,
+  kitCss: 24 * 1024,
+  localCss: 4 * 1024,
+  fontCss: 28 * 1024,
   generatedAssets: 160 * 1024,
   serverJs: 64 * 1024,
-  componentCss: 24 * 1024,
+  componentCss: 4 * 1024,
 } as const
 
 function utf8Bytes(text: string): number {
@@ -52,7 +55,7 @@ async function bundle(entry: string, label: string): Promise<string> {
   const buildResult = await Bun.build({
     entrypoints: [entry],
     target: 'browser',
-    format: 'iife',
+    format: entry.endsWith('.css') ? undefined : 'iife',
     minify: true,
   })
 
@@ -80,26 +83,46 @@ const tsPreprocess: PreprocessorGroup = {
 /**
  * Concatenates the scoped style blocks of every src/ui/*.svelte component
  * in deterministic filename order. render.ts inlines the result into the
- * page <style> so the single-file build ships no external CSS.
+ * page <style> so the single-file build ships no external CSS. The shared kit
+ * components must have no styles: nothing here would collect them in order.
  */
 async function collectComponentCss(): Promise<string> {
-  const dir = join(ROOT, 'src', 'ui')
-  const files = (await readdir(dir))
-    .filter((file) => file.endsWith('.svelte'))
-    .sort()
   const chunks: string[] = []
-  for (const file of files) {
-    const filename = join(dir, file)
-    const source = normalizeEol(await readFile(filename, 'utf8'))
-    const processed = await preprocess(source, tsPreprocess, { filename })
-    const compiled = compile(processed.code, {
-      generate: 'client',
-      filename,
-    })
-    const css = compiled.css?.code.trim()
-    if (css) chunks.push(css)
+  for (const folder of ['', 'kit']) {
+    const dir = join(ROOT, 'src', 'ui', folder)
+    const files = (await readdir(dir))
+      .filter((file) => file.endsWith('.svelte'))
+      .sort()
+    for (const file of files) {
+      const filename = join(dir, file)
+      const source = normalizeEol(await readFile(filename, 'utf8'))
+      const processed = await preprocess(source, tsPreprocess, { filename })
+      const compiled = compile(processed.code, {
+        generate: 'client',
+        filename,
+      })
+      const css = compiled.css?.code.trim()
+      if (!css) continue
+      if (folder) {
+        throw new Error(`build-ui: kit component ${file} has a style block`)
+      }
+      chunks.push(css)
+    }
   }
   return chunks.join('\n')
+}
+
+/**
+ * Minifies one of the page's style sheets. The kit's @font-face rules are
+ * dropped: their files are not served, FONT_CSS embeds the font instead.
+ */
+async function minifyCss(path: string): Promise<string> {
+  const source = normalizeEol(
+    await readFile(join(ROOT, 'src', 'ui', path), 'utf8'),
+  ).replace(/@font-face\s*\{[^}]*\}/g, '')
+  const temp = join(ROOT, 'dist-ui-client', path.replace('/', '-'))
+  await writeFile(temp, source, 'utf8')
+  return bundle(temp, path)
 }
 
 /**
@@ -183,12 +206,12 @@ async function readFontBase64(
   return bytes.toString('base64')
 }
 
-function fontFaceRule(weight: number, base64: string): string {
+function fontFaceRule(base64: string): string {
   return [
     '@font-face {',
     "  font-family: 'Inter';",
     '  font-style: normal;',
-    `  font-weight: ${weight};`,
+    '  font-weight: 400 600;',
     '  font-display: block;',
     `  src: url(data:font/woff2;base64,${base64}) format('woff2');`,
     '  unicode-range: U+0020-007E;',
@@ -202,25 +225,16 @@ async function main(): Promise<void> {
   const componentCss = await collectComponentCss()
   const serverJs = await buildServerBundle()
 
-  const layoutCss = normalizeEol(
-    await readFile(join(ROOT, 'src', 'ui', 'styles', 'layout.css'), 'utf8'),
-  ).trim()
-
-  const themeCss = normalizeEol(
-    await readFile(join(ROOT, 'src', 'ui', 'themes', 'unity-dark.css'), 'utf8'),
-  ).trim()
-
-  const fontRules: string[] = []
-  for (const font of FONTS) {
-    const base64 = await readFontBase64(font.file, font.bytes)
-    fontRules.push(fontFaceRule(font.weight, base64))
-  }
-  const fontCss = fontRules.join('\n\n')
+  const tokensCss = await minifyCss('kit/tokens.css')
+  const kitCss = await minifyCss('kit/kit.css')
+  const localCss = await minifyCss('local.css')
+  const fontCss = fontFaceRule(await readFontBase64(FONT.file, FONT.bytes))
 
   const generated = [
     '// Generated by scripts/build-ui.ts. Do not edit by hand.',
-    `export const LAYOUT_CSS: string = ${JSON.stringify(layoutCss)}`,
-    `export const THEME_CSS: string = ${JSON.stringify(themeCss)}`,
+    `export const TOKENS_CSS: string = ${JSON.stringify(tokensCss)}`,
+    `export const KIT_CSS: string = ${JSON.stringify(kitCss)}`,
+    `export const LOCAL_CSS: string = ${JSON.stringify(localCss)}`,
     `export const COMPONENT_CSS: string = ${JSON.stringify(componentCss)}`,
     `export const CLIENT_JS: string = ${JSON.stringify(clientJs)}`,
     `export const BOOT_JS: string = ${JSON.stringify(bootJs)}`,
@@ -231,8 +245,9 @@ async function main(): Promise<void> {
   // Enforce the roadmap UTF-8 byte budgets during the build.
   checkBudget('client JavaScript', utf8Bytes(clientJs), BUDGETS.clientJs)
   checkBudget('boot JavaScript', utf8Bytes(bootJs), BUDGETS.bootJs)
-  checkBudget('layout CSS', utf8Bytes(layoutCss), BUDGETS.layoutCss)
-  checkBudget('theme CSS', utf8Bytes(themeCss), BUDGETS.themeCss)
+  checkBudget('tokens CSS', utf8Bytes(tokensCss), BUDGETS.tokensCss)
+  checkBudget('kit CSS', utf8Bytes(kitCss), BUDGETS.kitCss)
+  checkBudget('local CSS', utf8Bytes(localCss), BUDGETS.localCss)
   checkBudget('font CSS', utf8Bytes(fontCss), BUDGETS.fontCss)
   checkBudget('component CSS', utf8Bytes(componentCss), BUDGETS.componentCss)
   checkBudget('server bundle', utf8Bytes(serverJs), BUDGETS.serverJs)

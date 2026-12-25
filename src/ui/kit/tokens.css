@@ -1,0 +1,142 @@
+/* sync-kit sha256:fb3836eab40f92fdea19b53a19c1d8464a55e9f30c153d1dfaf7e53bd3b25e48 from unity-farm/design/kit/tokens.css; edit there, then sync */
+/* Shared design kit: values. The only file with raw values; the spec is ../DESIGN.md.
+ * --_name is private to this file. Everything else uses the purpose names below.
+ * Narrow means a window of at most 960px. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Private: neutral ramp and hues */
+  --_gray-1: #111111;
+  --_gray-2: #191919;
+  --_gray-3: #222222;
+  --_gray-4: #2a2a2a;
+  --_gray-5: #313131;
+  --_gray-6: #3a3a3a;
+  --_gray-7: #484848;
+  --_gray-8: #606060;
+  --_blue: #0a6ec8;
+  --_blue-deep: #1361ad;
+  --_blue-light: #6eb8ff;
+
+  /* Surfaces: canvas, window, pane, popup */
+  --surface-sunken: var(--_gray-1);
+  --surface-default: var(--_gray-2);
+  --surface-card: var(--_gray-3);
+  --surface-overlay: var(--_gray-3);
+  --surface-raised: var(--_gray-4);
+  --scrim: rgb(0 0 0 / 0.6);
+
+  /* Fields and controls */
+  --field-bg: var(--_gray-2);
+  --field-bg-hover: var(--_gray-3);
+  --field-border: var(--_gray-6);
+  --field-border-hover: var(--_gray-8);
+  --ctrl-bg: var(--_gray-3);
+  --ctrl-bg-hover: var(--_gray-4);
+  --ctrl-bg-active: var(--_gray-5);
+  --ctrl-border: var(--_gray-7);
+  --ctrl-border-hover: var(--_gray-8);
+  --pane-border: var(--_gray-6);
+  --divider: var(--_gray-5);
+  --divider-strong: var(--_gray-7);
+  --track: var(--_gray-6);
+  --thumb: var(--_gray-7);
+  --thumb-hover: var(--_gray-8);
+
+  /* Text. Tertiary and disabled never sit on a selected row. */
+  --text-primary: #eeeeee;
+  --text-secondary: #b4b4b4;
+  --text-tertiary: #9a9a9a;
+  --text-disabled: #8a8a8a;
+  --text-on-accent: #ffffff;
+  --text-on-sev: #1a1a1a;
+  --text-link: var(--_blue-light);
+
+  /* Blue: main action, selection, focus, links. Nothing else. */
+  --accent-primary: var(--_blue);
+  --accent-hover: var(--_blue-deep);
+  --sel-bg: rgb(10 110 200 / 0.3);
+  --sel-bg-inactive: rgb(10 110 200 / 0.18);
+  --sel-border: rgb(10 110 200 / 0.55);
+  --focus-ring: #3b9af5;
+
+  /* Severity, for text, icons and borders alike */
+  --sev-info: #9eb1ff;
+  --sev-ok: #30a46c;
+  --sev-warn: #ffc53d;
+  --sev-warn-hover: #ffd66e;
+  --sev-err: #ec5d5e;
+
+  /* Type */
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  --fs-tag: 10px;
+  --fs-note: 11px;
+  --fs-base: 12px;
+  --fs-heading: 13px;
+  --lh-base: 1.38;
+
+  /* Spacing */
+  --space-2xs: 2px;
+  --space-xs: 4px;
+  --space-sm: 6px;
+  --space-md: 8px;
+  --space-lg: 12px;
+  --space-xl: 16px;
+  --space-2xl: 24px;
+  --pad-pane: var(--space-lg); /* left and right edge of every bar and pane */
+  --indent: 14px; /* one tree level */
+
+  /* Heights */
+  --h-appbar: 36px;
+  --h-panebar: 32px;
+  --h-toolbar: 34px;
+  --h-notice: 30px;
+  --h-actionbar: 44px;
+  --h-statusbar: 24px;
+  --h-row: 25px;
+  --h-ctrl: 24px;
+  --h-action: 28px; /* buttons in an action bar */
+  --h-status-ctrl: 20px;
+  --h-tag: 16px;
+  --size-icon: 14px;
+  --size-check: 16px;
+  --w-label: 104px; /* label column; a panel may set it to --w-label-wide */
+  --w-label-wide: 136px;
+  --w-dialog: 480px;
+  --w-dialog-wide: 640px;
+  --w-splitter: 8px;
+  --w-scrollbar: 10px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 99px;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.65);
+
+  /* Glyphs drawn by the kit itself (caret-down and check, Phosphor, MIT) */
+  --glyph-caret: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 256 256'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
+  --glyph-check: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.2 4.8 8.8 9.8 3.2' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+@media (max-width: 960px) {
+  :root { --pad-pane: var(--space-md); }
+}

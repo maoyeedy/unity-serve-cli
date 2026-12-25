@@ -4,8 +4,9 @@ import {
   CLIENT_JS,
   COMPONENT_CSS,
   FONT_CSS,
-  LAYOUT_CSS,
-  THEME_CSS,
+  KIT_CSS,
+  LOCAL_CSS,
+  TOKENS_CSS,
 } from './assets.generated.ts'
 import { filterAndSortBuilds } from './format.ts'
 import { renderApp } from './ssr.generated.js'
@@ -72,8 +73,8 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<link rel="icon" href="data:,">',
-    '<title>Lanyard</title>',
-    `<style>${FONT_CSS}\n${THEME_CSS}\n${LAYOUT_CSS}\n${COMPONENT_CSS}</style>`,
+    '<title>lanyard</title>',
+    `<style>${FONT_CSS}\n${TOKENS_CSS}\n${KIT_CSS}\n${LOCAL_CSS}\n${COMPONENT_CSS}</style>`,
     `<script>${escapeInlineScript(BOOT_JS)}</script>`,
     '</head>',
     '<body>',

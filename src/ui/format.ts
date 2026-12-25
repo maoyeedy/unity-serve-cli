@@ -22,20 +22,6 @@ export function formatModifiedAt(iso: string): string {
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())} ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`
 }
 
-export function rowIdForPath(path: string): string {
-  // Deterministic dual 32-bit FNV-1a: SSR and client compute the same id
-  // and distinct paths no longer collide (the previous 31-multiplier hash
-  // mapped '/Aa/' and '/BB/' to the same id).
-  let h1 = 0x811c9dc5
-  let h2 = 0x9e3779b9
-  for (let i = 0; i < path.length; i += 1) {
-    const code = path.charCodeAt(i)
-    h1 = Math.imul(h1 ^ code, 0x01000193)
-    h2 = Math.imul(h2 ^ code, 0x85ebca6b)
-  }
-  return `build-row-${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}`
-}
-
 export function encodingSummary(build: BuildInfo): string {
   const encodings = new Set(
     build.artifacts
@@ -79,14 +65,13 @@ export const SPLIT_STORAGE_KEY = 'lanyard.split'
 export const LEGACY_SPLIT_STORAGE_KEY = 'unity-serve.split'
 export const SPLIT_MIN_PCT = 25
 export const SPLIT_MAX_PCT = 75
-export const SPLIT_DEFAULT_PCT = 55
+export const SPLIT_DEFAULT_PCT = 60
 
 // Geometry shared by the pre-paint boot path (src/ui/boot.ts) and the
-// client splitter. These mirror src/ui/styles/layout.css.
-export const SPLITTER_PX = 6
+// client splitter. They mirror src/ui/local.css and the kit's splitter width.
+export const SPLITTER_PX = 8
 export const MIN_BUILDS_PANE_PX = 220
-export const MIN_INSPECTOR_PANE_PX = 260
-export const NARROW_VIEWPORT_MAX_PX = 768
+export const MIN_INSPECTOR_PANE_PX = 340
 
 /** Clamps a requested split percentage to the allowed range. */
 export function clampSplitPct(pct: number): number {
