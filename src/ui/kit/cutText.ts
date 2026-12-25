@@ -1,4 +1,4 @@
-/* sync-kit sha256:686e4119db79a751a043a0528e68d907ab6525b02d14dda0e709e3d50072b625 from unity-farm/design/kit/svelte/cutText.ts; edit there, then sync */
+/* sync-kit sha256:b6b2c5e680cf24ee20c4e56000dec3c19f19c301f008d3a1fd6c806d0d36d928 from unity-farm/design/kit/svelte/cutText.ts; edit there, then sync */
 // {@attach cutText(name)} cuts an element's user data to its width and keeps the whole text in title.
 // With `lines`, the text wraps and is cut only when it needs more lines than that. Give the element a
 // width that does not follow from its text, or nothing around it stays put and it cannot grow back.
@@ -56,7 +56,7 @@ function fit(nodes: readonly Element[]): void {
     for (const job of open) job.node.textContent = job.step.value;
     const answers = open.map((job) => job.fits());
     open = open.filter((job, i) => {
-      job.step = job.search.next(answers[i] as boolean);
+      job.step = job.search.next(answers[i] ?? false);
       if (job.step.done) job.node.textContent = job.step.value;
       return !job.step.done;
     });

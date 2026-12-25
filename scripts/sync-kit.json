@@ -1,7 +1,7 @@
 {
   "scripts/sync-kit.ts": "3ce0ffdbc6939266907e2c6eef9863949811642d937e40f723f8a41228411e86",
   "src/ui/kit/cut.ts": "751f9b6f0cd02ca6857069b55099421b455e2546fc39121e82772b6466ea2ea5",
-  "src/ui/kit/cutText.ts": "24e08eda11665ba6c24b7fb6adc60b8268dfdcc6fb5f47cc6db082e139fd47d9",
+  "src/ui/kit/cutText.ts": "dad45471f03e6a471db97f8797af484b0ff78d4350a3fe22c235a1717baf81a0",
   "src/ui/kit/Dialog.svelte": "45eaa35e7a610585d97656a2b1282f4222740bf418d3cc835c9b0cdf72ebd4cc",
   "src/ui/kit/Filter.svelte": "6f4dd75b7925d0653899fdae2ca1585655c8abfef4d20807e8df8f831eb5c9fc",
   "src/ui/kit/fonts/inter-latin-ext-wght-normal.woff2": "8bfb02595f5ea5b0869793008207c2b3cd9f8bebb4760c53f761c23c5d80b110",
