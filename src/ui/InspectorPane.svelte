@@ -45,6 +45,12 @@
   function sectionOpen(id: string): boolean {
     return openSections[id] ?? true
   }
+
+  const notes = $derived(selected?.warnings ?? [])
+  const hasFault = $derived(notes.some((note) => note.severity === 'warning'))
+  const noteLabel = $derived(
+    notes.length === 0 ? '' : notes.length === 1 ? '1 note at the end of this pane' : `${notes.length} notes at the end of this pane`,
+  )
 </script>
 
 {#snippet fieldRow(label: string, value: string, tabular = false)}
@@ -87,6 +93,9 @@
       <h2 class="k-title">Inspector</h2>
     {:else}
       <h2 class="k-title u-grow u-cell" {@attach cutTitle}>{title}</h2>
+      <!-- Always there, so that a warning coming or going moves nothing. The
+           text is at the end of the pane, which can be out of sight. -->
+      <span class={['k-icon', hasFault ? 'is-warn' : 'is-info']}>{#if noteLabel}<span class="k-icon" role="img" aria-label={noteLabel} title={noteLabel}><Icon name={hasFault ? 'warning' : 'info'} /></span>{/if}</span>
     {/if}
   </div>
   <div class="k-scroll">
