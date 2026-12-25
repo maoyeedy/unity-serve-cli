@@ -75,6 +75,7 @@ beforeAll(async () => {
     'a.json',
     'A.WASM.BR',
     'a.txt',
+    'manifest.webmanifest',
   ]) {
     const lower = name.toLowerCase()
     const payload = lower.endsWith('.br')
@@ -107,6 +108,7 @@ describe('lanyard HTTP app (in-process)', () => {
       ['a.mem.br', 'application/octet-stream', 'br'],
       ['a.mem.gz', 'application/octet-stream', 'gzip'],
       ['a.bundle', 'application/octet-stream', null],
+      ['manifest.webmanifest', 'application/manifest\\+json', null],
       ['a.unityweb', 'application/octet-stream', null],
       ['a.symbols.json.gz', 'application/octet-stream', 'gzip'],
       ['a.symbols.json.br', 'application/octet-stream', 'br'],
