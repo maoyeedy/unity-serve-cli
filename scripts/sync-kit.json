@@ -1,5 +1,5 @@
 {
-  "scripts/sync-kit.ts": "03070538ccd5bb18a9ac43bb9417d5a2bf9d19ebf7f78a4bd629b2692fefdbd7",
+  "scripts/sync-kit.ts": "aa854a7887b980ffb1db962f3bfa826dd1955849531f527fa04154a5f4ac7f28",
   "src/ui/kit/cut.ts": "751f9b6f0cd02ca6857069b55099421b455e2546fc39121e82772b6466ea2ea5",
   "src/ui/kit/cutText.ts": "dad45471f03e6a471db97f8797af484b0ff78d4350a3fe22c235a1717baf81a0",
   "src/ui/kit/Dialog.svelte": "45eaa35e7a610585d97656a2b1282f4222740bf418d3cc835c9b0cdf72ebd4cc",

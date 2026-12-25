@@ -1,4 +1,4 @@
-/* sync-kit sha256:2ab2b813204728ff54ded8e417eddab8fda4b12cb119b72e10ded867e5b6c376 from unity-farm/scripts/sync-kit.ts; edit there, then sync */
+/* sync-kit sha256:fe99852f6930cd1aac40f07b87ff2da7e7866cbad7812dbec587792d7a17fd64 from unity-farm/scripts/sync-kit.ts; edit there, then sync */
 // sync-kit.ts -- copy the design kit into a member, and check that the copies are untouched.
 // Usage: bun scripts/sync-kit.ts <member> [--check]      in the farm
 //        bun scripts/sync-kit.ts --check                 in a member, which gets its own copy
@@ -26,7 +26,7 @@ const TARGETS: Record<string, Target> = {
     owned: ["src/client/ui/kit"],
   },
   "lanyard-webgl": { css: "src/ui/kit", fonts: "src/ui/kit/fonts", svelte: "src/ui/kit", owned: ["src/ui/kit"] },
-  "unpackage": {
+  unpackage: {
     css: "packages/frontend/src/kit",
     fonts: "packages/frontend/src/kit/fonts",
     svelte: "packages/frontend/src/kit",
