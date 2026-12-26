@@ -1,4 +1,4 @@
-/* sync-kit sha256:23e0a1bbc6c408fa8afb226625676cd252a9b692bf72a2cc678d3a538cee0f75 from unity-farm/design/kit/svelte/keys.ts; edit there, then sync */
+/* sync-kit sha256:4aa071028b0ad260e577f05b2d2821d980239692b27be4177217202ca0d69df7 from unity-farm/design/kit/svelte/keys.ts; edit there, then sync */
 // Keyboard movement and type-ahead shared by menus, lists and tabs.
 
 export interface Typed {
@@ -32,6 +32,13 @@ export function stepIndex(
 /** Letters typed within 700 ms build one word. */
 export function addTyped(typed: Typed, key: string, now: number): Typed {
   return { text: (now - typed.at < 700 ? typed.text : "") + key.toLowerCase(), at: now };
+}
+
+/** Ctrl+Z for the page. A text field undoes its own typing, and a dialog covers what the page would change. */
+export function isUndo(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; target: unknown }): boolean {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "z") return false;
+  const target = e.target as Partial<Element> | null;
+  return !target?.closest?.("dialog, textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=range], [type=color])");
 }
 
 /** A printable key that is not a shortcut. Space ticks or picks, so it is not one. */

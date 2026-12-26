@@ -1,4 +1,4 @@
-<!-- sync-kit sha256:898679f944a3f68f0ddb1067720090d43e4c44c69f96b0ffc5c53f331ed27f2d from unity-farm/design/kit/svelte/Menu.svelte; edit there, then sync -->
+<!-- sync-kit sha256:49a2168a24e73edbcf24479bdd29dfdc2c20d24b049171efa418a145c8c1c006 from unity-farm/design/kit/svelte/Menu.svelte; edit there, then sync -->
 <script lang="ts">
   import { tick } from "svelte";
   import Filter from "./Filter.svelte";
@@ -139,6 +139,7 @@
 {/snippet}
 
 {#if open}
+  <!-- The empty title keeps the tooltip of the field around it from covering the entries. -->
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
   <div
     bind:this={box}
@@ -147,6 +148,7 @@
     role={filter === undefined ? "menu" : undefined}
     aria-label={filter === undefined ? label : undefined}
     tabindex="-1"
+    title=""
     style="inset: auto; margin: 0; color: inherit"
     {onkeydown}
   >

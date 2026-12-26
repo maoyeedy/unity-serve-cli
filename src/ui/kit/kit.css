@@ -1,4 +1,4 @@
-/* sync-kit sha256:21f59fb88c69db35b0601b734d3f2f3254783e2c3f571f9a70452e7b506c29b9 from unity-farm/design/kit/kit.css; edit there, then sync */
+/* sync-kit sha256:2a56c857d147d207f64b34f9a9a2bfbcd7971ed1cb10bbaa0734217f974d2ea3 from unity-farm/design/kit/kit.css; edit there, then sync */
 /* Shared design kit: parts. Load after tokens.css. Rules and behavior: ../DESIGN.md.
  * Everything is in the "kit" layer, so any unlayered rule of a tool wins over it.
  * State comes from native attributes (disabled, checked, aria-*); is-* marks the rest. */
@@ -461,7 +461,9 @@
   }
   .k-well.is-empty { border-color: transparent; background: none; }
 
-  .k-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-md); height: 100%; padding: var(--space-2xl) var(--space-xl); text-align: center; }
+  .k-empty { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--space-md); height: 100%; padding: var(--space-2xl) var(--space-xl); text-align: center; }
+  /* The first line stands at one height, however many lines follow, so another message moves nothing. */
+  .k-empty::before { content: ""; flex: 0 1 calc(50% - 100px); }
   .k-empty > .k-icon { width: 28px; height: 28px; color: var(--text-tertiary); }
   .k-empty > .k-icon.is-err { color: var(--sev-err); }
   .k-empty > .k-note { max-width: 360px; }
@@ -469,6 +471,8 @@
 
   .k-menu, .k-popover { position: fixed; z-index: 70; border: 1px solid var(--divider-strong); border-radius: var(--radius-md); background: var(--surface-overlay); box-shadow: var(--shadow-pop); }
   .k-menu { min-width: 180px; max-width: 420px; padding: var(--space-xs); }
+  /* Its focus ring takes 3px of this gap. */
+  .k-menu > .k-search { margin-bottom: var(--space-md); }
   .k-menu:focus { outline: none; }
   .k-menu-item { display: flex; align-items: center; gap: var(--space-md); width: 100%; height: var(--h-ctrl); padding: 0 var(--space-md) 0 var(--space-xs); border: 0; border-radius: var(--radius-sm); background: none; text-align: left; white-space: nowrap; cursor: pointer; }
   .k-menu-item::before { content: ""; flex: none; width: 12px; height: 12px; }
