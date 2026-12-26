@@ -1,7 +1,15 @@
 {
-  "name": "unity-serve",
+  "name": "lanyard-webgl",
   "version": "2.0.0",
-  "description": "Server for Unity WebGL builds",
+  "description": "Local server for Unity WebGL builds, on this PC and your network",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maoyeedy/lanyard-webgl.git"
+  },
+  "homepage": "https://github.com/maoyeedy/lanyard-webgl#readme",
+  "bugs": {
+    "url": "https://github.com/maoyeedy/lanyard-webgl/issues"
+  },
   "main": "dist/cli.js",
   "type": "module",
   "packageManager": "bun@1.5.0",
@@ -9,18 +17,20 @@
     "node": ">=22.12.0"
   },
   "bin": {
-    "unity-serve": "./dist/cli.js"
+    "lanyard": "dist/cli.js"
   },
   "files": [
     "dist/cli.js",
     "FONT-LICENSE.txt",
+    "PHOSPHOR-LICENSE.txt",
+    "UQR-LICENSE.txt",
     "LICENSE.md",
     "README.md"
   ],
   "scripts": {
     "build": "bun run build:ui && bun build src/cli.ts --outfile dist/cli.js --target node --format esm --minify && bun scripts/check-bundle.ts",
     "build:ui": "bun scripts/build-ui.ts",
-    "check": "bun run build && bun run typecheck && bun run lint && bun run fmt:check && bun test && bun run routes",
+    "check": "bun scripts/sync-kit.ts --check && bun run build && bun run typecheck && bun run lint && bun run fmt:check && bun test && bun run routes",
     "dev": "bun --watch src/cli.ts",
     "fmt": "bun fmt --no-script",
     "fmt:check": "bun fmt --no-script --check",
@@ -34,10 +44,16 @@
   },
   "keywords": [
     "unity",
+    "unity3d",
+    "unity-webgl",
     "webgl",
-    "server",
-    "serve",
-    "static"
+    "wasm",
+    "brotli",
+    "gzip",
+    "local server",
+    "static server",
+    "dev server",
+    "lan"
   ],
   "author": "Maoyeedy",
   "license": "MIT",
@@ -52,6 +68,7 @@
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.1",
     "typescript": "^7.1.2",
+    "uqr": "0.1.3",
     "vite": "^8.4.4"
   }
 }

@@ -1,12 +1,20 @@
 import { type ChildProcess, spawn } from 'node:child_process'
+import { createSocket } from 'node:dgram'
 import type { Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { Server as HttpServer } from 'node:http'
-import { createServer as createNetServer } from 'node:net'
+import { createConnection, createServer as createNetServer } from 'node:net'
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os'
 import { createAdaptorServer } from '@hono/node-server'
 import { getRuntimeKey } from 'hono/adapter'
-import { CLI_NAME, CliError, type ServerConfig, VERSION } from './config.ts'
+import {
+  CLI_NAME,
+  CliError,
+  PRODUCT_NAME,
+  type ServerConfig,
+  VERSION,
+} from './config.ts'
+import { qrLines } from './qr.ts'
 import { type BuildInfo, scanBuilds } from './scanner.ts'
 
 export interface FetchApp {
@@ -60,6 +68,65 @@ function listenError(err: unknown, hostname: string, port: number): CliError {
   return new CliError(`Cannot listen on ${hostname}:${port}: ${reason}`)
 }
 
+interface Listener {
+  readonly port: number
+  close(): Promise<void>
+}
+
+type Listen = (address: string, port: number) => Promise<Listener>
+
+/** Throws when this PC cannot listen on the address at all. */
+type ProbeAddress = (address: string) => Promise<void>
+
+/**
+ * Listens on both loopback addresses with one port, because a runtime binds
+ * the name localhost to only one of them. An address the PC does not have is
+ * left out; a busy port on either one fails.
+ */
+export async function listenLoopbacks(
+  port: number,
+  listen: Listen,
+  probe: ProbeAddress = (address) => probeListen(address, 0),
+): Promise<Listener> {
+  // An ephemeral port that is free on one address can be busy on the other.
+  for (let attempt = 1; ; attempt++) {
+    const open: Listener[] = []
+    const close = async (): Promise<void> => {
+      await Promise.all(open.map((listener) => listener.close()))
+    }
+    let bound = port
+    let missing: unknown
+    try {
+      for (const address of ['127.0.0.1', '::1']) {
+        try {
+          const listener = await listen(address, bound)
+          open.push(listener)
+          bound = listener.port
+        } catch (err) {
+          // Bun.serve reports a missing address as a busy port, so ask.
+          try {
+            await probe(address)
+          } catch (probeErr) {
+            missing = probeErr
+            continue
+          }
+          throw err
+        }
+      }
+    } catch (err) {
+      await close()
+      if (port === 0 && isAddrInUse(err) && attempt < 10) continue
+      throw err
+    }
+    if (open.length === 0) throw missing
+    return { port: bound, close }
+  }
+}
+
+function isLocalhost(hostname: string): boolean {
+  return hostname.toLowerCase() === 'localhost'
+}
+
 function listenNode(
   server: HttpServer,
   port: number,
@@ -80,6 +147,50 @@ function listenNode(
   })
 }
 
+/** How long a server on this PC gets to accept the busy-port check. */
+const CONNECT_TIMEOUT_MS = 100
+
+/** The addresses a browser on this PC would reach a bind to this host on. */
+function addressesToCheck(hostname: string): readonly string[] {
+  // A wildcard bind prints a localhost URL, which a browser may take to ::1.
+  if (['localhost', '0.0.0.0', '::', '[::]'].includes(hostname)) {
+    return ['127.0.0.1', '::1']
+  }
+  return [hostname === '[::1]' ? '::1' : hostname]
+}
+
+// Connecting also finds a server on 0.0.0.0 or ::, which a trial bind of one
+// address does not on Windows.
+function answers(address: string, port: number): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    const socket = createConnection({ host: address, port })
+    const done = (answered: boolean) => {
+      clearTimeout(timer)
+      socket.destroy()
+      resolvePromise(answered)
+    }
+    // Windows retries a refused connection for seconds, so give up early.
+    const timer = setTimeout(done, CONNECT_TIMEOUT_MS, false)
+    socket.once('connect', () => done(true))
+    socket.once('error', () => done(false))
+  })
+}
+
+/**
+ * Whether another server answers on the port at an address that this PC would
+ * use to reach us, although listening on hostname itself could succeed.
+ */
+export async function isPortTaken(
+  hostname: string,
+  port: number,
+): Promise<boolean> {
+  if (port === 0) return false
+  const found = await Promise.all(
+    addressesToCheck(hostname).map((address) => answers(address, port)),
+  )
+  return found.includes(true)
+}
+
 function reportBusyPort(
   stdout: { write(chunk: string): unknown },
   port: number,
@@ -87,11 +198,7 @@ function reportBusyPort(
   stdout.write(`Port ${port} is in use, trying ${port + 1}...\n`)
 }
 
-/**
- * Bun.serve reports unassignable hosts as EADDRINUSE; probing port 0 via
- * node:net surfaces the real OS error (e.g. EADDRNOTAVAIL) before port scan.
- */
-function probeBindableHost(hostname: string): Promise<void> {
+function probeListen(hostname: string, port: number): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     const probe = createNetServer()
     probe.once('error', (err) => {
@@ -100,7 +207,7 @@ function probeBindableHost(hostname: string): Promise<void> {
     probe.once('listening', () => {
       probe.close(() => resolvePromise())
     })
-    probe.listen(0, hostname)
+    probe.listen(port, hostname)
   })
 }
 
@@ -110,27 +217,44 @@ async function startBunServer(
   stdout: { write(chunk: string): unknown },
   onListening?: (port: number) => void,
 ): Promise<RunningServer> {
+  const listen: Listen = async (hostname, port) => {
+    const bunServer = Bun.serve({
+      fetch: app.fetch,
+      hostname,
+      port,
+      // SSE keepalive comments reset the idle timer. Raise the timeout to
+      // its maximum instead of disabling it (0), so ordinary idle
+      // connections stay bounded.
+      idleTimeout: 255,
+    })
+    return {
+      port: bunServer.port ?? port,
+      async close(): Promise<void> {
+        await bunServer.stop(true)
+      },
+    }
+  }
+
   let port = config.port
   let hostVerified = false
   while (true) {
+    if (await isPortTaken(config.hostname, port)) {
+      if (port >= 65535) {
+        throw listenError(new Error('EADDRINUSE'), config.hostname, port)
+      }
+      reportBusyPort(stdout, port)
+      port += 1
+      continue
+    }
     try {
-      const bunServer = Bun.serve({
-        fetch: app.fetch,
-        hostname: config.hostname,
-        port,
-        // SSE keepalive comments reset the idle timer. Raise the timeout to
-        // its maximum instead of disabling it (0), so ordinary idle
-        // connections stay bounded.
-        idleTimeout: 255,
-      })
-      const boundPort = bunServer.port ?? port
-      onListening?.(boundPort)
+      const server = isLocalhost(config.hostname)
+        ? await listenLoopbacks(port, listen)
+        : await listen(config.hostname, port)
+      onListening?.(server.port)
       return {
-        port: boundPort,
+        port: server.port,
         hostname: config.hostname,
-        async close(): Promise<void> {
-          await bunServer.stop(true)
-        },
+        close: () => server.close(),
       }
     } catch (err) {
       if (!isAddrInUse(err) || port >= 65535) {
@@ -138,7 +262,9 @@ async function startBunServer(
       }
       if (!hostVerified) {
         try {
-          await probeBindableHost(config.hostname)
+          // Bun.serve reports unassignable hosts as EADDRINUSE; port 0 via
+          // node:net surfaces the real OS error before the port scan.
+          await probeListen(config.hostname, 0)
         } catch (probeErr) {
           throw listenError(probeErr, config.hostname, port)
         }
@@ -156,25 +282,41 @@ async function startNodeServer(
   stdout: { write(chunk: string): unknown },
   onListening?: (port: number) => void,
 ): Promise<RunningServer> {
-  const server = createAdaptorServer({ fetch: app.fetch }) as HttpServer
-  server.keepAliveTimeout = 72000
+  const listen: Listen = async (hostname, port) => {
+    const server = createAdaptorServer({ fetch: app.fetch }) as HttpServer
+    server.keepAliveTimeout = 72000
+    await listenNode(server, port, hostname)
+    const addr = server.address()
+    return {
+      port: typeof addr === 'object' && addr ? addr.port : port,
+      close(): Promise<void> {
+        return new Promise((resolveClose) => {
+          server.close(() => resolveClose())
+          server.closeAllConnections()
+        })
+      },
+    }
+  }
 
   let port = config.port
   while (true) {
+    if (await isPortTaken(config.hostname, port)) {
+      if (port >= 65535) {
+        throw listenError(new Error('EADDRINUSE'), config.hostname, port)
+      }
+      reportBusyPort(stdout, port)
+      port += 1
+      continue
+    }
     try {
-      await listenNode(server, port, config.hostname)
-      const addr = server.address()
-      const boundPort = typeof addr === 'object' && addr ? addr.port : port
-      onListening?.(boundPort)
+      const server = isLocalhost(config.hostname)
+        ? await listenLoopbacks(port, listen)
+        : await listen(config.hostname, port)
+      onListening?.(server.port)
       return {
-        port: boundPort,
+        port: server.port,
         hostname: config.hostname,
-        close(): Promise<void> {
-          return new Promise((resolveClose) => {
-            server.close(() => resolveClose())
-            server.closeAllConnections()
-          })
-        },
+        close: () => server.close(),
       }
     } catch (err) {
       if (!isAddrInUse(err) || port >= 65535) {
@@ -207,7 +349,7 @@ export function localUrl(hostname: string, port: number): string {
   return `http://${host}:${port}/`
 }
 
-function currentInterfaces(): NetworkInterfaceInfo[] {
+export function currentInterfaces(): NetworkInterfaceInfo[] {
   return Object.values(networkInterfaces()).flatMap((infos) => infos ?? [])
 }
 
@@ -222,6 +364,24 @@ export function lanUrls(
       .map((info) => info.address),
   )
   return [...addresses].map((address) => `http://${address}:${port}/`)
+}
+
+/**
+ * The address this PC sends from on its default route, which tells the adapter
+ * other devices are on apart from virtual ones. Connecting UDP sends nothing.
+ */
+function outgoingAddress(): Promise<string | undefined> {
+  return new Promise((resolvePromise) => {
+    const socket = createSocket('udp4')
+    const done = (address?: string) => {
+      socket.close()
+      resolvePromise(address)
+    }
+    socket.once('error', () => done())
+    socket.once('connect', () => done(socket.address().address))
+    // A documentation address: it only has to be outside the local networks.
+    socket.connect(53, '192.0.2.1')
+  })
 }
 
 interface Style {
@@ -268,6 +428,12 @@ export interface StartupSummaryOptions {
   readonly color: boolean
   /** Interfaces that LAN URLs are listed from. Defaults to the real ones. */
   readonly interfaces?: readonly NetworkInterfaceInfo[]
+  /** The LAN address to list first. */
+  readonly outgoing?: string
+  /** The output is a terminal, which can show a QR code. */
+  readonly terminal?: boolean
+  /** The program a firewall has to allow. Defaults to the current one. */
+  readonly runtime?: 'Node.js' | 'Bun'
 }
 
 /** Formats what the server is serving and how to reach it, ending in a newline. */
@@ -280,14 +446,17 @@ export function formatStartupSummary(
   const style = options.color ? ANSI_STYLE : PLAIN_STYLE
   const local = localUrl(config.hostname, port)
   const wildcard = isWildcardHost(config.hostname)
+  const outgoing = `http://${options.outgoing}:${port}/`
   const lan = wildcard
-    ? lanUrls(port, options.interfaces ?? currentInterfaces())
+    ? lanUrls(port, options.interfaces ?? currentInterfaces()).sort(
+        (a, b) => Number(b === outgoing) - Number(a === outgoing),
+      )
     : []
   const activeHeaders: string[] = []
   if (config.enableWasmMultithreading) activeHeaders.push('COOP/COEP/CORP')
   if (config.enableCORS) activeHeaders.push('CORS')
 
-  const lines: string[] = [style.bold(`${CLI_NAME} ${VERSION}`), '']
+  const lines: string[] = [style.bold(`${PRODUCT_NAME} ${VERSION}`), '']
   const row = (
     label: string,
     value: string,
@@ -303,6 +472,12 @@ export function formatStartupSummary(
     row('Network:', first ?? 'no network address found', style.bold)
     const continuation = `${SUMMARY_INDENT}${' '.repeat(SUMMARY_LABEL_WIDTH + SUMMARY_GAP.length)}`
     for (const url of rest) lines.push(`${continuation}${style.bold(url)}`)
+    const runtime =
+      options.runtime ?? (getRuntimeKey() === 'bun' ? 'Bun' : 'Node.js')
+    lines.push(
+      `${continuation}No line here when another device connects? Check that both are`,
+      `${continuation}on the same network and that the firewall allows ${runtime}.`,
+    )
   }
   row('Target:', config.targetDir)
   row(
@@ -322,6 +497,10 @@ export function formatStartupSummary(
       `  The target directory is itself a Unity build and is served at /.`,
       `  Browse all builds at ${style.bold(`${local}__builds/`)}`,
     )
+  }
+  // The code is nothing without its colors, so no color means no code.
+  if (lan[0] && options.terminal && options.color) {
+    lines.push('', ...qrLines(lan[0]).map((line) => `${SUMMARY_INDENT}${line}`))
   }
   return `${lines.join('\n')}\n`
 }
@@ -398,7 +577,16 @@ export async function startServer(
 
   const color = options.color ?? supportsColor(stdout, process.env)
   const builds = await scanBuilds(config.targetDir)
-  stdout.write(formatStartupSummary(config, running.port, builds, { color }))
+  const outgoing = isWildcardHost(config.hostname)
+    ? await outgoingAddress()
+    : undefined
+  stdout.write(
+    formatStartupSummary(config, running.port, builds, {
+      color,
+      terminal: stdout.isTTY === true,
+      ...(outgoing && { outgoing }),
+    }),
+  )
   if (options.open) {
     const launch = options.launch ?? openBrowser
     try {

@@ -27,6 +27,7 @@ async function main(): Promise<void> {
   const app = createApp(command.config, {
     watcher,
     getPort: () => boundPort,
+    onDevice: (address) => process.stdout.write(`${address} connected\n`),
   })
 
   let running: Awaited<ReturnType<typeof startServer>>

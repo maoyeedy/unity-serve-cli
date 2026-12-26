@@ -6,15 +6,27 @@ type FsEventCallback = (eventType: string, filename: string | null) => void
 let createBuildWatcher: typeof import('../src/watcher.ts').createBuildWatcher
 let emitFsEvent!: FsEventCallback
 let watchCloseCount = 0
+let watchThrows = false
+let watchErrors = false
 
 beforeAll(async () => {
   // Replace the fs watcher so events can be emitted deterministically with
   // exact filenames instead of relying on OS delivery timing.
   mock.module('node:fs', () => ({
+    statSync: () => ({ dev: 1n, ino: 1n, birthtimeNs: 1n }),
     watch: (_path: string, _options: unknown, callback: FsEventCallback) => {
+      if (watchThrows) throw new Error('EPERM')
       emitFsEvent = callback
+      let closed = false
       return {
+        on: (_event: 'error', listener: () => void) => {
+          if (!watchErrors) return
+          queueMicrotask(() => {
+            if (!closed) listener()
+          })
+        },
         close: () => {
+          closed = true
           watchCloseCount += 1
         },
       }
@@ -142,4 +154,36 @@ test('unsubscribe removes only that listener', () => {
   expect(first).toBe(0)
   expect(second).toBe(1)
   watcher.close()
+})
+
+test('a folder that cannot be watched notifies only when a watch starts', async () => {
+  watchThrows = true
+  const manual = createManualScheduler()
+  const watcher = createBuildWatcher('.', 150, undefined, manual.scheduler, 5)
+  try {
+    await Bun.sleep(60)
+    expect(manual.scheduleCount).toBe(0)
+    watchThrows = false
+    await Bun.sleep(60)
+    expect(manual.scheduleCount).toBe(1)
+  } finally {
+    watchThrows = false
+    watcher.close()
+  }
+})
+
+test('a watch that keeps failing notifies only once a watch lasts', async () => {
+  watchErrors = true
+  const manual = createManualScheduler()
+  const watcher = createBuildWatcher('.', 150, undefined, manual.scheduler, 5)
+  try {
+    await Bun.sleep(60)
+    expect(manual.scheduleCount).toBe(0)
+    watchErrors = false
+    await Bun.sleep(60)
+    expect(manual.scheduleCount).toBe(1)
+  } finally {
+    watchErrors = false
+    watcher.close()
+  }
 })

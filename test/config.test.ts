@@ -5,7 +5,7 @@ import { CliError, parseCli, type ServerConfig } from '../src/config.ts'
 
 const DEFAULTS: ServerConfig = {
   hostname: 'localhost',
-  port: 8080,
+  port: 8658,
   targetDir: resolve('.'),
   enableCORS: false,
   enableWasmMultithreading: true,
@@ -13,7 +13,7 @@ const DEFAULTS: ServerConfig = {
 
 type Overrides = Partial<ServerConfig> & { open?: boolean }
 
-const HELP = /unity-serve --help/
+const HELP = /lanyard --help/
 
 function serve(argv: readonly string[], env: NodeJS.ProcessEnv = {}) {
   const command = parseCli(argv, env)
@@ -34,7 +34,7 @@ function failure(argv: readonly string[], env: NodeJS.ProcessEnv = {}) {
 }
 
 describe('parseCli', () => {
-  test('serves the current directory on localhost:8080 by default', () => {
+  test('serves the current directory on localhost:8658 by default', () => {
     expect(serve([], {})).toEqual({ ...DEFAULTS, open: false })
   })
 
@@ -98,6 +98,18 @@ describe('parseCli', () => {
       { enableWasmMultithreading: false },
     ],
     ['--open', ['--open'], {}, { open: true }],
+    [
+      'both booleans accept their default spelled out',
+      [],
+      { ENABLE_CORS: 'false', ENABLE_WASM_MULTITHREADING: 'true' },
+      {},
+    ],
+    [
+      'flags override invalid boolean variables',
+      ['--cors', '--no-mt'],
+      { ENABLE_CORS: '1', ENABLE_WASM_MULTITHREADING: '0' },
+      { enableCORS: true, enableWasmMultithreading: false },
+    ],
     [
       'no environment variable opens the browser',
       [],
@@ -219,6 +231,48 @@ describe('parseCli', () => {
     ['empty host', ['--host='], {}, /Invalid value for --host: ''/, null],
     ['empty HOST', [], { HOST: '' }, /Invalid value for HOST: ''/, null],
     [
+      'empty directory',
+      [''],
+      {},
+      /Invalid value for directory: '' \(expected a folder path\)/,
+      null,
+    ],
+    [
+      'ENABLE_CORS="1"',
+      [],
+      { ENABLE_CORS: '1' },
+      /Invalid value for ENABLE_CORS: '1' \(expected true or false\)/,
+      null,
+    ],
+    [
+      'ENABLE_CORS="True"',
+      [],
+      { ENABLE_CORS: 'True' },
+      /Invalid value for ENABLE_CORS: 'True' \(expected true or false\)/,
+      null,
+    ],
+    [
+      'ENABLE_CORS=""',
+      [],
+      { ENABLE_CORS: '' },
+      /Invalid value for ENABLE_CORS: '' \(expected true or false\)/,
+      null,
+    ],
+    [
+      'ENABLE_WASM_MULTITHREADING="0"',
+      [],
+      { ENABLE_WASM_MULTITHREADING: '0' },
+      /Invalid value for ENABLE_WASM_MULTITHREADING: '0' \(expected true or false\)/,
+      null,
+    ],
+    [
+      'ENABLE_WASM_MULTITHREADING="FALSE"',
+      [],
+      { ENABLE_WASM_MULTITHREADING: 'FALSE' },
+      /Invalid value for ENABLE_WASM_MULTITHREADING: 'FALSE' \(expected true or false\)/,
+      null,
+    ],
+    [
       'a second directory',
       ['Builds', 'Other'],
       {},
@@ -252,10 +306,8 @@ describe('parseCli', () => {
       },
     )
     for (const text of texts) {
-      expect(text).toContain('unity-serve 9.9.9')
-      expect(text).toMatch(
-        /^Usage\n {2}unity-serve \[options\] \[directory\]$/m,
-      )
+      expect(text).toContain('lanyard 9.9.9')
+      expect(text).toMatch(/^Usage\n {2}lanyard \[options\] \[directory\]$/m)
       for (const expected of [
         '-p, --port <port>',
         '-H, --host <host>',
@@ -268,7 +320,7 @@ describe('parseCli', () => {
         'HOST',
         'ENABLE_CORS=true',
         'ENABLE_WASM_MULTITHREADING=false',
-        '8080',
+        '8658',
         'localhost',
         'Examples',
       ]) {

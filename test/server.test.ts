@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
+import { request } from 'node:http'
 import { createServer } from 'node:net'
+import type { NetworkInterfaceInfo } from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -50,7 +52,7 @@ async function decodeBody(
 }
 
 beforeAll(async () => {
-  outer = await mkdtemp(join(tmpdir(), 'unity-serve-'))
+  outer = await mkdtemp(join(tmpdir(), 'lanyard-'))
   root = join(outer, 'site')
   await makeBuild(join(root, 'b1'), 'a.wasm.br')
   for (const name of [
@@ -73,6 +75,7 @@ beforeAll(async () => {
     'a.json',
     'A.WASM.BR',
     'a.txt',
+    'manifest.webmanifest',
   ]) {
     const lower = name.toLowerCase()
     const payload = lower.endsWith('.br')
@@ -88,7 +91,7 @@ afterAll(async () => {
   await rm(outer, { recursive: true, force: true })
 })
 
-describe('unity-serve HTTP app (in-process)', () => {
+describe('lanyard HTTP app (in-process)', () => {
   test('Unity content type, Content-Encoding, and default CORS off per file suffix', async () => {
     const app = makeApp()
     const cases: ReadonlyArray<readonly [string, string, string | null]> = [
@@ -105,6 +108,7 @@ describe('unity-serve HTTP app (in-process)', () => {
       ['a.mem.br', 'application/octet-stream', 'br'],
       ['a.mem.gz', 'application/octet-stream', 'gzip'],
       ['a.bundle', 'application/octet-stream', null],
+      ['manifest.webmanifest', 'application/manifest\\+json', null],
       ['a.unityweb', 'application/octet-stream', null],
       ['a.symbols.json.gz', 'application/octet-stream', 'gzip'],
       ['a.symbols.json.br', 'application/octet-stream', 'br'],
@@ -282,6 +286,21 @@ describe('unity-serve HTTP app (in-process)', () => {
     }
   })
 
+  test('/__builds redirects to /__builds/ and keeps the query', async () => {
+    const app = makeApp()
+    for (const [path, location] of [
+      ['/__builds', '/__builds/'],
+      ['/__builds?q=a%20b&sort=size', '/__builds/?q=a%20b&sort=size'],
+    ] as const) {
+      const res = await app.request(path)
+      expect([path, res.status, res.headers.get('location')]).toEqual([
+        path,
+        301,
+        location,
+      ])
+    }
+  })
+
   test('builds added after app creation appear on / and /__builds/', async () => {
     const app = makeApp()
     // [^"]* tolerates the scoped-style hash classes Svelte adds to elements.
@@ -310,7 +329,95 @@ describe('unity-serve HTTP app (in-process)', () => {
   })
 })
 
-describe('unity-serve CLI and runtime lifecycle', () => {
+describe('service workers', () => {
+  test('a worker load gets a self-removing worker at any path, and other requests get the file', async () => {
+    const dir = join(outer, 'pwa')
+    await makeBuild(join(dir, 'game'))
+    const real = 'self.addEventListener("fetch", () => {})'
+    await writeFile(join(dir, 'game', 'ServiceWorker.js'), real)
+    const cases = [
+      [dir, '/game/ServiceWorker.js'],
+      [dir, '/ServiceWorker.js'],
+      [dir, '/game/missing/sw.js'],
+      [dir, '/'],
+      [join(dir, 'game'), '/ServiceWorker.js'],
+    ] as const
+    for (const [targetDir, path] of cases) {
+      const res = await makeApp({ targetDir }).request(path, {
+        headers: { 'Service-Worker': 'script' },
+      })
+      expect([path, res.status]).toEqual([path, 200])
+      expect(res.headers.get('content-type')).toMatch(/javascript/)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      const body = await res.text()
+      expect(body).toContain('self.registration.unregister()')
+      expect(body).toContain("startsWith('UnityCache')")
+    }
+
+    const plain = await makeApp({ targetDir: dir }).request(
+      '/game/ServiceWorker.js',
+    )
+    expect(await plain.text()).toBe(real)
+  })
+
+  test('a worker load under a foreign Host name is still refused', async () => {
+    const res = await makeApp().request('/ServiceWorker.js', {
+      headers: { 'Service-Worker': 'script', Host: 'example.com' },
+    })
+    expect(res.status).toBe(403)
+  })
+})
+
+describe('device lines', () => {
+  const own: NetworkInterfaceInfo = {
+    address: '192.168.1.5',
+    netmask: '255.255.255.0',
+    family: 'IPv4',
+    mac: '00:00:00:00:00:00',
+    internal: false,
+    cidr: '192.168.1.5/24',
+  }
+
+  test('each other device is reported once, on its first request, and this PC never', async () => {
+    const seen: string[] = []
+    const app = createApp(
+      {
+        hostname: '0.0.0.0',
+        port: 8658,
+        targetDir: root,
+        enableCORS: false,
+        enableWasmMultithreading: true,
+      },
+      {
+        onDevice: (address) => seen.push(address),
+        interfaces: () => [own],
+      },
+    )
+    const cases: ReadonlyArray<readonly [peer: string, path: string]> = [
+      ['127.0.0.1', '/'],
+      ['::1', '/'],
+      ['::ffff:127.0.0.1', '/'],
+      ['192.168.1.5', '/'],
+      ['::ffff:192.168.1.5', '/'],
+      ['192.168.1.57', '/missing'],
+      ['192.168.1.57', '/'],
+      ['::ffff:192.168.1.57', '/b1/'],
+      ['192.168.1.58', '/'],
+    ]
+    for (const [address, path] of cases) {
+      await app.request(path, {}, { requestIP: () => ({ address }) })
+    }
+    // A worker load is answered early and still counts, on either runtime.
+    await app.request(
+      '/sw.js',
+      { headers: { 'Service-Worker': 'script' } },
+      { incoming: { socket: { remoteAddress: '192.168.1.59' } } },
+    )
+    expect(seen).toEqual(['192.168.1.57', '192.168.1.58', '192.168.1.59'])
+  })
+})
+
+describe('lanyard CLI and runtime lifecycle', () => {
   test('server moves to the next port when the requested one is busy', async () => {
     const blocker = createServer()
     await new Promise<void>((resolve) =>
@@ -331,6 +438,29 @@ describe('unity-serve CLI and runtime lifecycle', () => {
       blocker.close()
     }
   })
+
+  for (const [other, host] of [
+    ['0.0.0.0', 'localhost'],
+    ['0.0.0.0', '127.0.0.1'],
+    ['::', 'localhost'],
+  ] as const) {
+    test(`a server on ${other} makes the port busy for --host ${host}`, async () => {
+      const blocker = createServer()
+      await new Promise<void>((resolve) =>
+        blocker.listen(0, other, () => resolve()),
+      )
+      const address = blocker.address()
+      const busy = typeof address === 'object' && address ? address.port : 0
+      let s: StartedServer | undefined
+      try {
+        s = await startServer(root, { HOST: host, PORT: String(busy) })
+        expect(s.port).toBe(busy + 1)
+      } finally {
+        s?.stop()
+        blocker.close()
+      }
+    })
+  }
 
   test('PORT=0 binds an ephemeral port on Bun', async () => {
     const s = await startServer(root, { PORT: '0' })
@@ -386,5 +516,54 @@ describe('unity-serve CLI and runtime lifecycle', () => {
         s.stop()
       }
     },
+  )
+
+  test.skipIf(!existsSync(distCliEntry) && !process.env.CI)(
+    'built Node CLI closes the connection when a file is cut short during its download',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'unity-short-'))
+      const file = join(dir, 'big.data')
+      // Far more than the socket buffers hold, so most of it is still unread.
+      const size = 64 * 1024 * 1024
+      await writeFile(file, Buffer.alloc(size))
+      const s = await startServer(
+        dir,
+        {},
+        { command: 'node', entry: distCliEntry },
+      )
+      try {
+        const outcome = await new Promise<string>((resolve, reject) => {
+          const req = request(
+            { host: 'localhost', port: s.port, path: '/big.data' },
+            (res) => {
+              let received = 0
+              const timer = setTimeout(() => {
+                resolve('stalled')
+                req.destroy()
+              }, 5000)
+              res.once('data', () => {
+                res.pause()
+                truncate(file, 1024).then(() => res.resume(), reject)
+              })
+              res.on('data', (chunk: Buffer) => {
+                received += chunk.length
+              })
+              res.on('error', () => {})
+              res.on('close', () => {
+                clearTimeout(timer)
+                resolve(received < size ? 'closed short' : 'complete')
+              })
+            },
+          )
+          req.on('error', reject)
+          req.end()
+        })
+        expect(outcome).toBe('closed short')
+      } finally {
+        s.stop()
+        await rm(dir, { recursive: true, force: true })
+      }
+    },
+    20000,
   )
 })

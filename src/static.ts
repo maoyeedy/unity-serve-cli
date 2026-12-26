@@ -1,12 +1,13 @@
 import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
-import { join, resolve, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import type { Context } from 'hono'
 import { getRuntimeKey } from 'hono/adapter'
 import { HTTPException } from 'hono/http-exception'
 import type { ServerConfig } from './config.ts'
 import { mimeFor } from './headers.ts'
+import { DEFAULT_IGNORED_DIRS, isBuildDir } from './scanner.ts'
 
 export type RangeResult = { start: number; end: number } | -1 | null
 
@@ -60,6 +61,79 @@ export function isFresh(
 
 const NOT_FOUND_CODES = new Set(['ENOENT', 'ENOTDIR', 'EISDIR', 'ENAMETOOLONG'])
 
+/** Whether path is root or below it. A drive root already ends in sep. */
+function isInside(root: string, path: string): boolean {
+  return (
+    path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
+  )
+}
+
+function segmentsBelow(root: string, path: string): string[] {
+  return relative(root, path).split(sep).filter(Boolean)
+}
+
+/** A dot entry, or on Windows a `name:stream` spelling of another entry. */
+function isHiddenSegment(segment: string): boolean {
+  return (
+    segment.startsWith('.') ||
+    (process.platform === 'win32' && segment.includes(':'))
+  )
+}
+
+/**
+ * Whether the file may be served. Dot entries never are. The other folders the
+ * scanner ignores are served only as part of a listed build. The real path is
+ * checked too, so a link or a Windows short name cannot reach either.
+ */
+async function isVisible(
+  rootDir: string,
+  file: string,
+  rootReal: string,
+  fileReal: string,
+  isDirectory: boolean,
+): Promise<boolean> {
+  const requested = segmentsBelow(rootDir, file)
+  const real = segmentsBelow(rootReal, fileReal)
+  if (requested.some(isHiddenSegment) || real.some(isHiddenSegment)) {
+    return false
+  }
+  const folders = isDirectory ? real : real.slice(0, -1)
+  const ignored = folders.findIndex((name) =>
+    DEFAULT_IGNORED_DIRS.includes(name),
+  )
+  if (ignored === -1) return true
+  for (let depth = 0; depth <= ignored; depth++) {
+    if (await isBuildDir(join(rootReal, ...real.slice(0, depth)))) return true
+  }
+  // A listed build may link its Build folder into an ignored one.
+  const build = requested.indexOf('Build')
+  if (build === -1) return false
+  const buildDir = join(rootDir, ...requested.slice(0, build))
+  if (!(await isBuildDir(buildDir))) return false
+  const buildReal = await realpath(join(buildDir, 'Build'))
+  return isInside(buildReal, fileReal)
+}
+
+/**
+ * Closes the connection when the file ends early, as one cut short during its
+ * download does. Node would otherwise keep it open, with the client waiting
+ * for the rest of Content-Length.
+ */
+function closeOnShortRead(c: Context, length: number) {
+  const env = c.env as
+    { incoming?: { socket?: { destroy(): void } } } | undefined
+  let received = 0
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      received += chunk.byteLength
+      controller.enqueue(chunk)
+    },
+    flush() {
+      if (received < length) env?.incoming?.socket?.destroy()
+    },
+  })
+}
+
 export async function serveStaticFile(
   c: Context,
   pathname: string,
@@ -72,7 +146,7 @@ export async function serveStaticFile(
 
   const rootDir = resolve(config.targetDir)
   let file = resolve(join(rootDir, pathname))
-  if (file !== rootDir && !file.startsWith(rootDir + sep)) {
+  if (!isInside(rootDir, file)) {
     throw new HTTPException(403, { message: 'Forbidden' })
   }
 
@@ -86,8 +160,16 @@ export async function serveStaticFile(
       realpath(file),
       stat(file),
     ])
-    if (fileReal !== rootReal && !fileReal.startsWith(rootReal + sep)) {
+    if (!isInside(rootReal, fileReal)) {
       throw new HTTPException(403, { message: 'Forbidden' })
+    }
+    const notFound = () =>
+      new HTTPException(404, {
+        message: `Route ${method}:${pathname} not found`,
+      })
+    const isDirectory = initialStats.isDirectory()
+    if (!(await isVisible(rootDir, file, rootReal, fileReal, isDirectory))) {
+      throw notFound()
     }
 
     let stats = initialStats
@@ -111,15 +193,16 @@ export async function serveStaticFile(
         realpath(file),
         stat(file),
       ])
-      if (indexReal !== rootReal && !indexReal.startsWith(rootReal + sep)) {
+      if (!isInside(rootReal, indexReal)) {
         throw new HTTPException(403, { message: 'Forbidden' })
       }
       if (indexStats.isDirectory()) {
         // index.html resolved to a directory, directly or through a
         // symlink; there is no file to serve.
-        throw new HTTPException(404, {
-          message: `Route ${method}:${pathname} not found`,
-        })
+        throw notFound()
+      }
+      if (!(await isVisible(rootDir, file, rootReal, indexReal, false))) {
+        throw notFound()
       }
       stats = indexStats
     }
@@ -189,7 +272,10 @@ export async function serveStaticFile(
     const webStream = Readable.toWeb(
       nodeStream,
     ) as unknown as ReadableStream<Uint8Array>
-    return new Response(webStream, { status, headers })
+    return new Response(webStream.pipeThrough(closeOnShortRead(c, length)), {
+      status,
+      headers,
+    })
   } catch (err) {
     if (err instanceof HTTPException) throw err
     const code = (err as NodeJS.ErrnoException | undefined)?.code

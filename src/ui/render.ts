@@ -4,12 +4,17 @@ import {
   CLIENT_JS,
   COMPONENT_CSS,
   FONT_CSS,
-  LAYOUT_CSS,
-  THEME_CSS,
+  KIT_CSS,
+  LOCAL_CSS,
+  TOKENS_CSS,
 } from './assets.generated.ts'
-import { filterAndSortBuilds } from './format.ts'
+import { DEFAULT_SORT, filterAndSortBuilds } from './format.ts'
 import { renderApp } from './ssr.generated.js'
 import type { AppProps, InitialUiState, ServerInfoPayload } from './types.ts'
+
+/** The mark of icon.svg, inline because the page loads no other file. */
+const MARK_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><style>path{fill:#191919}@media(prefers-color-scheme:dark){path{fill:#fff}}</style><path d="M16 16H48V176a32 32 0 0 0 64 0V128a64 64 0 0 1 128 0V240H208V128a32 32 0 0 0-64 0V176a64 64 0 0 1-128 0Z"/></svg>'
 
 export interface RenderBuildsPageOptions {
   builds: readonly BuildInfo[]
@@ -39,7 +44,7 @@ export function escapeInlineScript(js: string): string {
  * Svelte's context-aware escaping covers it.
  */
 export function renderBuildsPage(options: RenderBuildsPageOptions): string {
-  const sortedBuilds = filterAndSortBuilds(options.builds, '', 'name')
+  const sortedBuilds = filterAndSortBuilds(options.builds, '', DEFAULT_SORT.key)
   const selected = sortedBuilds[0] ?? null
 
   const initialState: InitialUiState = {
@@ -71,14 +76,17 @@ export function renderBuildsPage(options: RenderBuildsPageOptions): string {
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<link rel="icon" href="data:,">',
-    '<title>Unity WebGL Builds</title>',
-    `<style>${FONT_CSS}\n${THEME_CSS}\n${LAYOUT_CSS}\n${COMPONENT_CSS}</style>`,
+    `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(MARK_SVG)}">`,
+    '<title>lanyard</title>',
+    // No paint before the whole server-rendered page is parsed: a long list
+    // would otherwise paint without the status bar below it.
+    '<link rel="expect" href="#lanyard-state" blocking="render">',
+    `<style>${FONT_CSS}\n${TOKENS_CSS}\n${KIT_CSS}\n${LOCAL_CSS}\n${COMPONENT_CSS}</style>`,
     `<script>${escapeInlineScript(BOOT_JS)}</script>`,
     '</head>',
     '<body>',
     `<div id="app">${body}</div>`,
-    `<script id="unity-serve-state" type="application/json">${escapeJsonForHtml(initialState)}</script>`,
+    `<script id="lanyard-state" type="application/json">${escapeJsonForHtml(initialState)}</script>`,
     `<script>${escapeInlineScript(CLIENT_JS)}</script>`,
     '</body>',
     '</html>',

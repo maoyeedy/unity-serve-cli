@@ -28,7 +28,7 @@ import {
 } from './helpers.ts'
 
 const HTTP_URL = /http:\/\/\S+/g
-const HELP = /unity-serve --help/
+const HELP = /lanyard --help/
 
 let outer: string
 /** A directory that holds two builds. */
@@ -227,6 +227,77 @@ describe('startup summary', () => {
     expect(plain).not.toMatch(ANSI)
     expect(colored).toMatch(ANSI)
     expect(stripAnsi(colored)).toBe(plain)
+  })
+})
+
+describe('connecting another device', () => {
+  const HINT =
+    'No line here when another device connects? Check that both are on the same network and that the firewall allows'
+  const TWO = [ipv4('10.0.0.7'), ipv4('192.168.1.102')]
+  /** The words of the summary with its line wrapping undone. */
+  const unwrapped = (text: string): string => text.replace(/\s+/g, ' ')
+  const connect = (
+    hostname: string,
+    options: Partial<Parameters<typeof formatStartupSummary>[3]> = {},
+  ): string =>
+    formatStartupSummary(makeConfig({ hostname }), 8658, [], {
+      color: true,
+      terminal: true,
+      interfaces: TWO,
+      runtime: 'Node.js',
+      ...options,
+    })
+  /** The QR code rows: dark ink on a light ground, both outside the theme. */
+  const qrRows = (text: string): string[] =>
+    text.split('\n').filter((line) => line.includes('\x1b[38;5;16;48;5;231m'))
+
+  for (const hostname of ['0.0.0.0', '::', '[::]']) {
+    test(`the firewall hint and a QR code show when bound to ${hostname}`, () => {
+      const text = connect(hostname)
+      expect(unwrapped(stripAnsi(text))).toContain(`${HINT} Node.js.`)
+      // A version 2 symbol with a border of 2: 29 columns by 15 rows.
+      expect(
+        qrRows(text).map((row) => [...stripAnsi(row).trim()].length <= 29),
+      ).toEqual(Array<boolean>(15).fill(true))
+    })
+  }
+
+  for (const hostname of ['localhost', '127.0.0.1', '10.0.0.7']) {
+    test(`neither shows when bound to ${hostname}`, () => {
+      const text = connect(hostname)
+      expect(unwrapped(stripAnsi(text))).not.toContain('another device')
+      expect(qrRows(text)).toEqual([])
+    })
+  }
+
+  test('the hint names the runtime that the firewall has to allow', () => {
+    const text = connect('0.0.0.0', { runtime: 'Bun' })
+    expect(unwrapped(stripAnsi(text))).toContain(`${HINT} Bun.`)
+  })
+
+  const noCode: ReadonlyArray<
+    readonly [string, Parameters<typeof connect>[1]]
+  > = [
+    ['output that is not a terminal', { terminal: false }],
+    ['no color, which the code needs', { color: false }],
+    ['no network address', { interfaces: [ipv4('127.0.0.1', true)] }],
+  ]
+  for (const [name, options] of noCode) {
+    test(`no QR code with ${name}`, () => {
+      expect(qrRows(connect('0.0.0.0', options))).toEqual([])
+    })
+  }
+
+  test('the address of the outgoing route comes first and is the one in the code', () => {
+    const routed = connect('0.0.0.0', { outgoing: '192.168.1.102' })
+    expect(urls(stripAnsi(routed))).toEqual([
+      'http://localhost:8658/',
+      'http://192.168.1.102:8658/',
+      'http://10.0.0.7:8658/',
+    ])
+    const only = connect('0.0.0.0', { interfaces: [ipv4('192.168.1.102')] })
+    expect(qrRows(routed)).toEqual(qrRows(only))
+    expect(qrRows(routed)).not.toEqual(qrRows(connect('0.0.0.0')))
   })
 })
 
@@ -494,7 +565,7 @@ describe('CLI process', () => {
       expect(code).toBe(1)
       expect(stdout).toBe('')
       expect(stderr).toMatch(message)
-      expect(stderr).toMatch(/^unity-serve: /)
+      expect(stderr).toMatch(/^lanyard: /)
     })
   }
 
@@ -503,29 +574,32 @@ describe('CLI process', () => {
     expect(stderr).toMatch(HELP)
   })
 
-  test('a port that cannot be bound exits 1 with a one-line error', async () => {
-    const blocker = createServer()
-    await new Promise<void>((resolve) => {
-      // A port someone else already holds is just as busy.
-      blocker.once('error', () => resolve())
-      blocker.listen(65535, '127.0.0.1', () => resolve())
-    })
-    try {
-      const { code, stdout, stderr } = await runCli([
-        '-H',
-        '127.0.0.1',
-        '-p',
-        '65535',
-        root,
-      ])
-      expect(code).toBe(1)
-      expect(stdout).toBe('')
-      expect(stderr.split('\n').filter(Boolean)).toHaveLength(1)
-      expect(stderr).toMatch(/Cannot listen on 127\.0\.0\.1:65535/)
-    } finally {
-      blocker.close()
-    }
-  })
+  test.each(['127.0.0.1', '0.0.0.0'])(
+    'a port that %s holds at the top of the range exits 1 with a one-line error',
+    async (other) => {
+      const blocker = createServer()
+      await new Promise<void>((resolve) => {
+        // A port someone else already holds is just as busy.
+        blocker.once('error', () => resolve())
+        blocker.listen(65535, other, () => resolve())
+      })
+      try {
+        const { code, stdout, stderr } = await runCli([
+          '-H',
+          '127.0.0.1',
+          '-p',
+          '65535',
+          root,
+        ])
+        expect(code).toBe(1)
+        expect(stdout).toBe('')
+        expect(stderr.split('\n').filter(Boolean)).toHaveLength(1)
+        expect(stderr).toMatch(/Cannot listen on 127\.0\.0\.1:65535/)
+      } finally {
+        blocker.close()
+      }
+    },
+  )
 
   test.skipIf(!existsSync(distCliEntry) && !process.env.CI)(
     'the built Node CLI prints its version',

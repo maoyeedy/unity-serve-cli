@@ -163,15 +163,19 @@ describe('scanBuilds and generateHomepage', () => {
     }
   })
 
-  test('scanBuilds detects multithreading from .mem and records newest modifiedAt ISO timestamp', async () => {
+  test('scanBuilds detects multithreading from a worker file and records newest modifiedAt ISO timestamp', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'unity-mt-'))
     try {
       await makeBuild(join(dir, 'mt'), 'abc123.wasm.br')
-      await writeFile(join(dir, 'mt', 'Build', 'abc123.mem.br'), 'mem')
+      await writeFile(join(dir, 'mt', 'Build', 'abc123.worker.js.br'), 'w')
       await makeBuild(join(dir, 'st'), 'def456.wasm')
 
       const future = new Date('2030-05-01T12:34:56.000Z')
-      await utimes(join(dir, 'mt', 'Build', 'abc123.mem.br'), future, future)
+      await utimes(
+        join(dir, 'mt', 'Build', 'abc123.worker.js.br'),
+        future,
+        future,
+      )
 
       const builds = await scanBuilds(dir)
       const byName = Object.fromEntries(builds.map((b) => [b.name, b]))
@@ -210,6 +214,24 @@ describe('scanBuilds and generateHomepage', () => {
         expectedCodes: ['brotli-non-localhost'],
       },
       {
+        name: 'threads on the network',
+        build: { compressionType: 'Gzip', multithreaded: true, size: 1024 },
+        context: { enableWasmMultithreading: true, hostname: '0.0.0.0' },
+        expectedCodes: ['mt-non-localhost'],
+      },
+      {
+        name: 'threads on a LAN address',
+        build: { compressionType: 'Gzip', multithreaded: true, size: 1024 },
+        context: { enableWasmMultithreading: true, hostname: '192.168.1.5' },
+        expectedCodes: ['mt-non-localhost'],
+      },
+      {
+        name: 'threads on IPv6 loopback',
+        build: { compressionType: 'Gzip', multithreaded: true, size: 1024 },
+        context: { enableWasmMultithreading: true, hostname: '::1' },
+        expectedCodes: [],
+      },
+      {
         name: 'Uncompressed build >= 20 MB',
         build: {
           compressionType: 'Uncompressed',
@@ -230,9 +252,17 @@ describe('scanBuilds and generateHomepage', () => {
   test('formatBytes and filterAndSortBuilds handle units, filtering, and sort modes', () => {
     const sizeCases: ReadonlyArray<readonly [number, string]> = [
       [512, '512 B'],
+      [1023, '1023 B'],
+      [1024, '1.0 KB'],
       [1536, '1.5 KB'],
-      [1048576, '1.00 MB'],
-      [2 * 1024 * 1024 * 1024, '2.00 GB'],
+      [1048524, '1023.9 KB'],
+      [1048575, '1.0 MB'],
+      [1048576, '1.0 MB'],
+      [1073689395, '1023.9 MB'],
+      [1073741823, '1.0 GB'],
+      [1073741824, '1.0 GB'],
+      [40580000, '38.7 MB'],
+      [2 * 1024 * 1024 * 1024, '2.0 GB'],
     ]
     for (const [bytes, expected] of sizeCases) {
       expect(formatBytes(bytes)).toBe(expected)

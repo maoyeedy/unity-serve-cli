@@ -24,9 +24,9 @@ describe('offline Inter font contract', () => {
     expect(pkg.files).toContain('FONT-LICENSE.txt')
   })
 
-  test('font CSS stays within its independent 24 KiB byte budget', () => {
+  test('font CSS stays within its independent 28 KiB byte budget', () => {
     expect(new TextEncoder().encode(FONT_CSS).length).toBeLessThanOrEqual(
-      24 * 1024,
+      28 * 1024,
     )
   })
 

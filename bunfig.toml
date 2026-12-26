@@ -28,4 +28,8 @@ ignorePatterns = [
   "src/ui/assets.generated.ts",
   "src/ui/ssr.generated.js",
   "src/**/*.svelte",
+  # Synced from the farm's design kit; scripts/sync-kit.ts keeps them as they are.
+  "src/ui/kit/",
+  "scripts/sync-kit.ts",
+  "scripts/sync-kit.json",
 ]
