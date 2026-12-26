@@ -1,6 +1,6 @@
 # Decisions
 
-Why lanyard is built the way it is. Layout convention: ../../scope.md, "Member layout".
+Why lanyard is built the way it is.
 
 - **Name:** the npm package and repo are `lanyard-webgl`; the command is `lanyard`.
 - **Server:** Hono v5 (ESM-only, Node `>=22.12.0`), `@hono/node-server` on Node and native `Bun.serve({ fetch: app.fetch })` on Bun.

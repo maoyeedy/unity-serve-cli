@@ -1,4 +1,4 @@
-/* sync-kit sha256:fe99852f6930cd1aac40f07b87ff2da7e7866cbad7812dbec587792d7a17fd64 from unity-farm/scripts/sync-kit.ts; edit there, then sync */
+/* sync-kit sha256:8aa5c8909a23ec590307586f66b71e491f2342cf0f39c6c2b7a0f710099ac700 from unity-farm/scripts/sync-kit.ts; edit there, then sync */
 // sync-kit.ts -- copy the design kit into a member, and check that the copies are untouched.
 // Usage: bun scripts/sync-kit.ts <member> [--check]      in the farm
 //        bun scripts/sync-kit.ts --check                 in a member, which gets its own copy
@@ -161,7 +161,7 @@ if (!inFarm) {
   problems = verify(here);
 } else {
   if (!name) fail(usage);
-  const member = existsSync(join(name, "package.json")) ? resolve(name) : join(here, name);
+  const member = existsSync(join(name, "package.json")) ? resolve(name) : join(here, "apps", name);
   const target = TARGETS[basename(member)];
   if (!target) fail(`Unknown member "${basename(member)}"; known: ${Object.keys(TARGETS).join(", ")}`);
   if (!existsSync(join(member, "package.json"))) fail(`No clone at ${member}`);
